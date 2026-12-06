@@ -1,0 +1,12 @@
+{
+  "_안내": "출처가 확인된 실제 면접 기출 질문만 넣으세요. 항목마다 source(출처 이름)와 url(출처 주소)이 반드시 있어야 앱에서 '확인된 기출'로 표시됩니다. org는 tracks.js의 기업 id(samsung, hyundai, lg, amore, skhynix, naver, cj) 또는 항공사 id(kal, asiana, jeju, jinair, tway), type은 면접 유형 id(intro, personality, duty, pt, situation, pressure, english, cabin, complaint, emergency)입니다.",
+  "_예시": {
+    "org": "samsung",
+    "type": "personality",
+    "q": "질문 원문",
+    "source": "출처 이름 (예: 기업 공식 채용 블로그 2026년 ○월 게시글)",
+    "url": "https://출처-주소",
+    "checked": "2026-12-06"
+  },
+  "questions": []
+}

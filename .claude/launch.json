@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ttobak",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-u", "server.py", "--admin"],
+      "port": 5173
+    }
+  ]
+}
