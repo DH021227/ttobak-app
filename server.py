@@ -31,6 +31,8 @@ except ImportError:
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "5173"))
+# 접속 허용 범위: 내 컴퓨터에서는 이 컴퓨터만(127.0.0.1), 배포 서비스(PORT를 정해 주는 Render·Railway 등)에서는 외부 접속(0.0.0.0)
+HOST = os.environ.get("HOST") or ("0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
 # 토스페이먼츠 개발자센터 문서에 공개된 결제위젯 테스트 키 (실제 결제가 일어나지 않음)
 CLIENT_KEY = os.environ.get("TOSS_CLIENT_KEY", "test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm")
 SECRET_KEY = os.environ.get("TOSS_SECRET_KEY", "test_gsk_docs_OaPz8L5KdmQXkzRz3y47BMw6")
@@ -277,9 +279,9 @@ def cm_ranking(q):
 # 모든 권한 판단은 서버에서 한다. 앱(브라우저)은 결과를 받아 보여 줄 뿐이다.
 FREE_DAILY = 3            # 무료: 하루 AI 분석 3회
 PREMIUM_DAILY = 100       # 프리미엄: 확장 이용 (과다 사용 방지용 상한)
-# 관리자(발표) 모드: `python server.py --admin` 또는 TTOBAK_DEMO=1로 켰을 때만.
-# 이때만 '결제하기'가 실제 결제 없이 프리미엄을 부여한다. 일반 실행에서는 앱 버튼만으로 프리미엄이 켜지지 않는다.
-DEMO = os.environ.get("TTOBAK_DEMO") == "1" or "--admin" in sys.argv
+# 관리자(발표) 모드: 기본으로 켜짐 — 로컬에서도, 온라인에 배포해도 '결제하기'가 실제 결제 없이 프리미엄을 부여한다.
+# 실제 결제로 운영하려면 환경 변수 TTOBAK_ADMIN=0 으로 켜거나 `python server.py --normal` 로 실행한다.
+DEMO = os.environ.get("TTOBAK_ADMIN", os.environ.get("TTOBAK_DEMO", "1")) != "0" and "--normal" not in sys.argv
 AD_PROVIDER = os.environ.get("TTOBAK_AD_PROVIDER", "test")  # test(개발용 테스트 광고) | gpt(Google Ad Manager 보상형, 외부 연동 필요)
 AD_TEST_ALLOWED = os.environ.get("TTOBAK_ENV", "development") != "production"
 AD_MIN_SECONDS = 15       # 테스트 광고: 이 시간보다 빨리 완료 요청하면 보상 없음
@@ -986,11 +988,11 @@ if __name__ == "__main__":
             super().server_bind()
 
     try:
-        server = Server(("127.0.0.1", PORT), Handler)
+        server = Server((HOST, PORT), Handler)
     except OSError:
         print(f"[!] {PORT}번 포트를 이미 다른 또박 서버가 쓰고 있어요. 열려 있는 검은 창을 닫고 다시 실행해 주세요.")
         sys.exit(1)
-    print(f"또박 서버 실행 중 → http://localhost:{PORT}")
+    print(f"또박 서버 실행 중 → http://localhost:{PORT}" + ("" if HOST == "127.0.0.1" else f" (외부 접속 허용: {HOST})"))
     print("결제 모드:", "🧪 테스트 (실제 돈이 나가지 않음)" if TEST_MODE else "💳 실결제")
     print("광고:", "🧪 테스트 광고 (실제 광고 SDK 미연동)" if ad_provider_ready() else f"꺼짐 ({AD_PROVIDER}: 연동 필요)")
     if DEMO:
