@@ -80,9 +80,11 @@ async function consume(item){
 function quotaSheet(){
   const left = adLeft('analysis');
   openOverlay(`<button class="x" data-act="close" aria-label="닫기">✕</button><div style="text-align:center">${mascot('sad', 110)}
-    <h2>오늘 무료 AI 분석을 모두 썼어요</h2><p class="sub" style="margin:6px 0 14px">무료 ${ENT.usage.free}회${ENT.usage.adBonus ? ` + 광고 보상 ${ENT.usage.adBonus}회` : ''}를 모두 사용했어요. 자정에 다시 ${ENT.usage.free}회로 충전돼요.</p></div>
+    <h2>오늘 무료 AI 분석을 모두 썼어요</h2>
+    <p class="note" style="font-weight:800">📄 원고 읽기 연습은 횟수 제한 없이 계속할 수 있어요!</p><p class="sub" style="margin:6px 0 14px">무료 ${ENT.usage.free}회${ENT.usage.adBonus ? ` + 광고 보상 ${ENT.usage.adBonus}회` : ''}를 모두 사용했어요. 자정에 다시 ${ENT.usage.free}회로 충전돼요.</p></div>
     ${left ? `<button class="btn green" data-act="adreward" data-r="analysis">📺 광고 보고 1회 추가하기 <small>(오늘 ${left}번 더 가능)</small></button>`
       : `<p class="note">${ENT.offline ? '광고 보상은 서버(또박 실행.bat)로 실행했을 때만 받을 수 있어요.' : '오늘 받을 수 있는 광고 보상을 모두 받았어요.'}</p>`}
+    <button class="btn" style="margin-top:10px" data-act="goscript">📄 원고 읽기 연습하러 가기 (무제한)</button>
     <button class="btn ghost" style="margin-top:10px" data-act="close">🌙 내일 다시 할게요</button>
     <p class="sub" style="text-align:center;margin-top:12px">기록 보기·도감·챌린지 둘러보기는 횟수와 상관없이 쓸 수 있어요.</p>
     <button class="linkbtn" data-act="plans">💎 플랜 비교 보기</button>`);
@@ -236,7 +238,7 @@ async function openPlans(reason = ''){
       ${prem ? '' : `<p class="sub" style="margin-top:6px">무료 ${u.free}회${u.adBonus ? ` + 광고 보상 ${u.adBonus}회` : ''} · 자정에 초기화 · 보유 이용권: 상세 피드백 ${credit('feedback')} · 꼬리 질문 ${credit('followup')}</p>`}
       ${ENT.offline ? '<p class="note">지금은 서버 없이 열려 있어 오프라인 무료 모드예요. 광고 보상·구독은 또박 실행.bat로 열어야 해요.</p>' : ''}</div>
 
-    <div class="plancard"><div class="row sp"><h3>🐣 FREE</h3><b>0원</b></div><ul>${li(['AI 스피치 분석 하루 3회','발음·속도·억양 분석, 직업별 원고 읽기·말하기 연습 전체','직업별 기본 AI 역할극 1개, 오늘의 면접 질문, 일일 미션','성장 기록·포트폴리오(점수 그래프·답변 모음)','챌린지·모험·도감·또박이 기본 꾸미기'])}</ul></div>
+    <div class="plancard"><div class="row sp"><h3>🐣 FREE</h3><b>0원</b></div><ul>${li(['📄 원고 읽기 연습 무제한 (발음·속도·억양 채점)','AI 스피치 분석(내 말로 답하기·면접·역할극) 하루 3회','발음·속도·억양 분석, 직업별 원고 읽기·말하기 연습 전체','직업별 기본 AI 역할극 1개, 오늘의 면접 질문, 일일 미션','성장 기록·포트폴리오(점수 그래프·답변 모음)','챌린지·모험·도감·또박이 기본 꾸미기'])}</ul></div>
     <div class="plancard ad"><div class="row sp"><h3>📺 AD REWARD</h3><b>0원 · 원할 때만</b></div>
       <ul>${li(['광고 끝까지 보면: AI 분석 +1회 (하루 3번까지)','상세 피드백·모범 답변 / 꼬리 질문 이용권','오늘의 특별 미션(프리미엄 연습 하루 체험)','광고 전용 꾸미기 아이템 🎀','중간에 닫으면 보상 없음 · 한 광고 보상은 한 번만'])}</ul>
       <p class="sub">${ENT.ads.enabled ? '🧪 지금은 <b>개발용 테스트 광고</b>로 동작해요. 실제 광고 SDK는 아직 연동되지 않았어요.' : prem ? '프리미엄은 광고가 없어요.' : '광고 보상은 서버 실행 시에만 이용할 수 있어요.'} 광고는 버튼을 눌렀을 때만 재생되고, 자동으로 뜨지 않아요.</p></div>
@@ -274,6 +276,7 @@ async function adminPremium(){
 // ── 동작 ──
 const PLAN_ACT = {
   plans: () => openPlans(),
+  goscript: () => { closeOverlay(); st.tab = 'course'; save(); render(); scrollTo(0, 0); toast('📄 원고 읽기 연습은 횟수 제한 없이 할 수 있어요'); },
   paywall: () => openPlans(),
   adreward: async d => {
     const j = await watchAd(d.r, d.t || ''); if (!j) return;

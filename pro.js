@@ -235,7 +235,9 @@ async function startCam(){
 function proPractice(idOrM, extra = {}){
   const m = typeof idOrM === 'string' ? missionFor(idOrM) : { ideal:[260, 350], time:[10, 90], ...idOrM };
   Object.assign(m, extra);
-  if (!preCheck(m.id)) return; // 무료 횟수·프리미엄 권한 (서버 상태 기준)
+  // 원고 읽기(읽기 미션, 원고가 있는 말하기)는 횟수 제한 없음 — 프리미엄 권한만 확인
+  if (m.type === 'read' || hasScript(m)){ if (!hasAccess(m.id)){ lockSheet(m.id); return; } }
+  else if (!preCheck(m.id)) return; // 무료 횟수·프리미엄 권한 (서버 상태 기준)
   cleanupRec();
   P = { m, phase:'ready', lang:m.lang === 'en' ? 'en-US' : 'ko-KR', rerender:proPracticeRender, onDone:proFinish };
   proPracticeRender();
@@ -263,8 +265,10 @@ async function proFinish(text){
   const p = P;
   // 원고 읽기로 했으면 원고와 비교해 채점 (발음·빠뜨린 단어 표시)
   const m = p.mode === 'script' && hasScript(p.m) ? { ...p.m, type:'read', text:p.m.model, kind:p.m.kind } : p.m;
-  const ticket = await consume(m.id); // 서버가 횟수·권한을 확인하고 분석 이용권 발급
-  if (!ticket) return;
+  // 원고 읽기는 브라우저에서 원고와 비교해 채점 → AI 분석 횟수를 쓰지 않음(무제한)
+  const scriptRead = m.type === 'read';
+  const ticket = scriptRead ? null : await consume(m.id); // 서버가 횟수·권한을 확인하고 분석 이용권 발급
+  if (!scriptRead && !ticket) return;
   openOverlay(loadingHTML(AIX.on ? 'AI 코치가 답변을 분석하고 있어요…' : '답변을 분석하고 있어요…'), true);
   const ev = await evaluate(m, text, p, { kind:m.type, snapshot:p.snapshot, lang:m.lang, ticket });
   if (P !== p) return; // 그사이 창을 닫음
@@ -716,7 +720,11 @@ async function rpReport(){
 
 // ───────────────────────── 동작 ─────────────────────────
 const PRO_ACT = {
-  pmode: d => { if (!P || P.phase !== 'ready') return; P.mode = d.v; proPracticeRender(); },
+  pmode: d => {
+    if (!P || P.phase !== 'ready') return;
+    if (d.v === 'free' && !ENT.premium && remaining() <= 0) return quotaSheet(); // 내 말로 답하기는 AI 분석 1회 사용
+    P.mode = d.v; proPracticeRender();
+  },
   login: d => {
     const email = (($('#lemail') || {}).value || '').trim();
     const pw = $('#lpw'); if (pw) pw.value = '';

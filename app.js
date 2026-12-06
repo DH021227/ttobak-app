@@ -662,7 +662,8 @@ function closeOverlay(){ cleanupRec(); try { speechSynthesis.cancel(); } catch {
 function startPractice(id){
   const m = ALL[id];
   if (!st.premium && st.hearts <= 0){ modalHearts(); return; }
-  if (!preCheck(m.id)) return; // 무료 횟수·프리미엄 코스 권한 (서버 상태 기준)
+  if (m.type === 'read'){ if (!hasAccess(m.id)){ lockSheet(m.id); return; } } // 원고 읽기는 횟수 제한 없음
+  else if (!preCheck(m.id)) return; // 무료 횟수·프리미엄 코스 권한 (서버 상태 기준)
   P = { m, phase:'ready' };
   openOverlay(practiceHTML(), true);
 }
@@ -780,7 +781,7 @@ async function endRec(){
 
 async function finish(text){
   if (P.onDone) return P.onDone(text); // 직업별 트랙·모의면접·역할극 (pro.js)
-  if (!P.battle && !(await consume(P.m.id))) return; // 서버에서 AI 분석 1회 차감
+  if (!P.battle && P.m.type !== 'read' && !(await consume(P.m.id))) return; // AI 분석 1회 차감 (원고 읽기는 무제한)
   const m = P.m;
   const r = analyze(m, { text, confs:P.confs, dur:P.dur, voiced:P.voiced, f0s:P.f0s });
   P.result = r; P.text = text; P.phase = 'result';
