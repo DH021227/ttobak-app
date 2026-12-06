@@ -43,15 +43,30 @@ function skillStats(n = 20){
   if (out.speed) out.speed.dir = fast > slow ? 'fast' : slow > fast ? 'slow' : null;
   return out;
 }
+// 원고를 보고 읽을 수 있는 연습인지 (읽기 미션, 모범 원고가 있는 말하기)
+const scriptable = id => { const it = TRK[id]; return !!it && (it.type === 'read' || (it.type === 'speak' && !!it.model && !/\[|○/.test(it.model))); };
+const roleItems = () => (TRACKS[st.role] || []).flatMap(md => md.items).filter(it => it.type !== 'interview');
+// 추천은 항상 '내 직업' 연습에서만 고른다
 function pickMission(key, lvl, skip){
   const order = [lvl, ...['easy','mid','hard'].filter(x => x !== lvl)];
   for (const l of order){
-    const c = (SKILLS[key].lv[l] || []).filter(id => TRK[id] && !skip.has(id)).sort((a, b) => hasAccess(b) - hasAccess(a));
-    const ok = c.filter(hasAccess), pool = ok.length ? ok : c;
-    const mine = pool.find(id => TRK[id].role === st.role);
-    if (mine || pool[0]) return { id:mine || pool[0], lvl:l };
+    const c = (SKILLS[key].lv[l] || []).filter(id => TRK[id] && TRK[id].role === st.role && !skip.has(id) && hasAccess(id));
+    if (c[0]) return { id:c[0], lvl:l };
   }
-  return null;
+  // 이 약점용 미션이 내 직업에 없으면, 내 직업 안에서 비슷한 연습으로 대신 (발음·속도·억양 → 원고 읽기, 내용 → 원고 있는 말하기)
+  const pool = roleItems().filter(it => !skip.has(it.id) && hasAccess(it.id));
+  const want = ['pron','tone','speed_fast','speed_slow'].includes(key) ? pool.filter(it => it.type === 'read')
+    : key === 'situation' ? pool.filter(it => it.type === 'roleplay')
+    : pool.filter(it => it.type === 'speak' && scriptable(it.id));
+  const list = want.length ? want : pool.filter(it => scriptable(it.id));
+  if (!list.length) return null;
+  return { id:list[lvl === 'easy' ? 0 : lvl === 'mid' ? Math.floor(list.length / 2) : list.length - 1].id, lvl };
+}
+// 오늘의 원고: 내 직업의 '멘트 따라 읽기'에서 아직 안 한 것부터
+function todayScript(skip){
+  const items = roleItems().filter(it => scriptable(it.id) && hasAccess(it.id) && !skip.has(it.id));
+  const ment = items.filter(it => it.mode === 'ment' || it.mode === 'script');
+  return [...ment, ...items].find(it => st.done[it.id] == null) || ment[0] || items[0] || null;
 }
 // 개인 맞춤 추천 — 점수가 낮은 항목 → 그 항목 훈련 미션 (점수대별 난이도)
 function recommend(limit = 3, exclude = null){
@@ -72,6 +87,10 @@ function recommend(limit = 3, exclude = null){
     recs.push({ skill:key, id:p.id, lvl:p.lvl, data:true,
       reason: key.startsWith('speed') ? `최근 말하기 속도가 ${key === 'speed_fast' ? '빠른' : '느린'} 편이에요 (속도 평균 ${s.avg}점)` : `최근 ${s.n}회 ${SKILLS[key].name} 평균 ${s.avg}점` });
   }
+  if (!recs.length){
+    const t = todayScript(skip);
+    if (t){ skip.add(t.id); recs.push({ skill:skillOfMission(t.id) || 'pron', id:t.id, lvl:'easy', data:false, reason:'오늘의 원고 — 실전 멘트를 또박또박 소리 내어 읽어 봐요' }); }
+  }
   for (const k of [...focus, ...(ROLE_FOCUS[st.role] || [])]){
     if (recs.length >= limit) break;
     if (!SKILLS[k] || recs.some(r => r.skill === k) || !skillAllowed(k)) continue;
@@ -80,7 +99,13 @@ function recommend(limit = 3, exclude = null){
     skip.add(p.id);
     recs.push({ skill:k, id:p.id, lvl:p.lvl, data:false, reason:`${st.goal ? '목표' : myRole().name + ' 준비'}에 필요한 ${SKILLS[k].name}부터 다져요` });
   }
-  return recs;
+  // 첫 추천은 항상 원고를 보고 읽는 연습 (홈의 '지금 할 일' 버튼 → 바로 원고가 나오게)
+  if (recs.length && !scriptable(recs[0].id)){
+    const i = recs.findIndex(r => scriptable(r.id));
+    if (i > 0) recs.unshift(recs.splice(i, 1)[0]);
+    else { const t = todayScript(skip); if (t) recs.unshift({ skill:skillOfMission(t.id) || 'pron', id:t.id, lvl:'easy', data:false, reason:'오늘의 원고 — 실전 멘트를 또박또박 소리 내어 읽어 봐요' }); }
+  }
+  return recs.slice(0, limit);
 }
 
 // ───────────────────────── 목표 · 주간 학습 계획 ─────────────────────────
