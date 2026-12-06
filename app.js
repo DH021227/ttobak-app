@@ -695,12 +695,78 @@ async function toggleRec(){
   if (P.phase === 'rec') return endRec();
 }
 
+// ── 음성 인식 (브라우저 내장, 크롬 권장) ──
+// · 인식기가 실제로 켜진 뒤에 "지금 말씀하세요" 표시 (첫 단어 유실 방지)
+// · 중간에 멈추면 자동으로 다시 켜고, 감시 타이머로 한 번 더 확인 (긴 원고 중간 유실 방지)
+// · 원고 연습에서는 후보 여러 개 중 원고와 가장 가까운 것을 고름
+// · 인터넷·마이크·권한 오류는 화면에 알려 줌
+function srTarget(){ return !P || !P.m ? '' : P.m.type === 'read' ? (P.m.text || '') : (P.mode === 'script' && P.m.model) || ''; }
+function pickAlt(res, target, soFar){
+  if (!target || res.length < 2) return res[0];
+  const T = norm(target), base = norm(soFar);
+  let best = res[0], bestD = Infinity;
+  for (let k = 0; k < res.length; k++){
+    const c = base + norm(res[k].transcript), d = lev(c, T.slice(0, c.length + 2));
+    if (d < bestD){ bestD = d; best = res[k]; }
+  }
+  return best;
+}
+function srError(code){
+  if (!P) return;
+  const msg = { network:'음성 인식은 인터넷 연결이 필요해요. 와이파이·데이터를 확인해 주세요.',
+    'audio-capture':'마이크를 찾을 수 없어요. 마이크(이어폰) 연결을 확인해 주세요.',
+    'not-allowed':'마이크 권한이 꺼져 있어요. 주소창 왼쪽 자물쇠 → 마이크 → 허용으로 바꿔 주세요.',
+    'service-not-allowed':'이 브라우저에서는 음성 인식을 쓸 수 없어요. 크롬에서 열어 주세요.',
+    'language-not-supported':'이 브라우저는 한국어 음성 인식을 지원하지 않아요. 크롬에서 열어 주세요.' }[code];
+  if (['not-allowed','service-not-allowed','language-not-supported','audio-capture'].includes(code)) P.srBlocked = true;
+  if (msg && !P.srErrShown[code]){ P.srErrShown[code] = true; toast(msg); const lv = $('#live'); if (lv && !P.finalText) lv.textContent = '⚠️ ' + msg; }
+}
+function startSR(){
+  if (!SR || !P || P.srBlocked) return;
+  const r = new SR();
+  r.lang = P.lang || 'ko-KR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
+  r.onstart = () => {
+    if (!P || P.sr !== r) return;
+    P.srLive = true;
+    const lv = $('#live'); if (lv && !(P.finalText + P.interim).trim()) lv.textContent = '✅ 듣고 있어요 — 지금 말씀하세요!';
+    const h = $('#rechint'); if (h) h.textContent = '말이 끝나면 버튼을 눌러 주세요';
+  };
+  r.onresult = e => {
+    if (!P || P.sr !== r) return;
+    let interim = '';
+    const target = srTarget();
+    for (let i = e.resultIndex; i < e.results.length; i++){
+      const res = e.results[i];
+      if (res.isFinal){ const alt = pickAlt(res, target, P.finalText); P.finalText += alt.transcript + ' '; if (alt.confidence) P.confs.push(alt.confidence); }
+      else interim += res[0].transcript;
+    }
+    P.interim = interim;
+    const lv = $('#live'); if (lv) lv.textContent = (P.finalText + interim).trim() || '✅ 듣고 있어요 — 지금 말씀하세요!';
+  };
+  r.onerror = e => srError(e.error);
+  r.onend = () => {
+    if (!P || P.sr !== r) return;
+    P.srLive = false;
+    if (P.interim){ P.finalText += P.interim + ' '; P.interim = ''; } // 끊기기 직전에 들은 말도 보존
+    if (P.phase === 'rec') setTimeout(() => { if (P && P.phase === 'rec' && P.sr === r && !P.srLive) startSR(); }, 150);
+    else if (P.srDone) P.srDone();
+  };
+  P.sr = r;
+  try { r.start(); } catch {}
+}
+
 async function beginRec(){
+  if (!P || P.phase !== 'ready') return;
   try { speechSynthesis.cancel(); } catch {} // AI 음성이 녹음에 섞이지 않게
+  P.phase = 'starting';
+  Object.assign(P, { f0s:[], chunks:[], finalText:'', interim:'', confs:[], firstVoice:null, lastVoice:null, srLive:false, srBlocked:false, srErrShown:{} });
+  const lv0 = $('#live'); if (lv0) lv0.textContent = '🎤 마이크 준비 중… 잠깐만 기다려 주세요';
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true } }); }
-  catch (e) { toast('마이크 권한이 필요해요. 브라우저 설정에서 마이크를 허용해 주세요.'); return; }
-  Object.assign(P, { phase:'rec', stream, f0s:[], chunks:[], finalText:'', interim:'', confs:[], firstVoice:null, lastVoice:null, t0:performance.now() });
+  catch (e) { P.phase = 'ready'; toast('마이크 권한이 필요해요. 주소창 왼쪽 자물쇠 → 마이크 → 허용으로 바꿔 주세요.'); if (lv0) lv0.textContent = '마이크 버튼을 누르고 말하기 시작!'; return; }
+  if (!P){ stream.getTracks().forEach(t => t.stop()); return; }
+  Object.assign(P, { phase:'rec', stream, t0:performance.now() });
+  startSR(); // 인식기를 먼저 켜서 준비 시간을 줄임
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser();
   an.fftSize = 2048; src.connect(an);
@@ -716,37 +782,22 @@ async function beginRec(){
     const c = $('#clock'); if (c) c.textContent = `${Math.floor(now/60)}:${String(Math.floor(now%60)).padStart(2,'0')}`;
     if (now > 180) endRec();
   }, 50);
+  // 감시: 인식기가 꺼진 채로 있으면 다시 켬
+  P.srDog = setInterval(() => { if (P && P.phase === 'rec' && SR && !P.srLive && !P.srBlocked) startSR(); }, 2500);
   try {
     const mime = ['audio/webm','audio/mp4','audio/ogg'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
     P.mr = new MediaRecorder(stream, mime ? { mimeType:mime } : undefined);
     P.mr.ondataavailable = e => e.data.size && P && P.chunks.push(e.data);
     P.mr.start();
   } catch {}
-  if (SR){
-    const r = new SR(); r.lang = P.lang || 'ko-KR'; r.continuous = true; r.interimResults = true;
-    r.onresult = e => {
-      let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++){
-        const res = e.results[i];
-        if (res.isFinal){ P.finalText += res[0].transcript + ' '; if (res[0].confidence) P.confs.push(res[0].confidence); }
-        else interim += res[0].transcript;
-      }
-      P.interim = interim;
-      const lv = $('#live'); if (lv) lv.textContent = (P.finalText + interim).trim() || '듣고 있어요…';
-    };
-    r.onerror = e => { if (e.error === 'not-allowed') toast('음성 인식 권한이 거부됐어요.'); };
-    r.onend = () => { if (P && P.phase === 'rec'){ try { r.start(); } catch {} } else if (P && P.srDone) P.srDone(); };
-    try { r.start(); } catch {}
-    P.sr = r;
-  }
   $('#recbtn').classList.add('on'); $('#recbtn').textContent = '⏹'; $('#recbtn').setAttribute('aria-label','녹음 끝내기');
-  $('#rechint').textContent = '말이 끝나면 버튼을 눌러 주세요';
-  $('#live').textContent = '듣고 있어요…';
+  $('#rechint').textContent = SR ? '인식기를 켜는 중이에요…' : '말이 끝나면 버튼을 눌러 주세요';
+  const lv = $('#live'); if (lv && !P.srLive) lv.textContent = SR ? '🎤 마이크 준비 중… 잠깐만 기다려 주세요' : '녹음 중이에요…';
 }
 
 function cleanupRec(){
   if (!P) return;
-  clearInterval(P.tick);
+  clearInterval(P.tick); clearInterval(P.srDog);
   try { P.stream && P.stream.getTracks().forEach(t => t.stop()); } catch {}
   try { P.ctx && P.ctx.close(); } catch {}
   try { P.cam && P.cam.getTracks().forEach(t => t.stop()); P.cam = null; } catch {}
@@ -758,7 +809,8 @@ async function endRec(){
   if (P.snap){ try { P.snapshot = P.snap(); } catch {} } // 카메라 연습: 표정 분석용 사진 1장
   const dur = (performance.now() - P.t0) / 1000;
   $('#rechint').textContent = 'AI가 분석 중이에요…'; $('#recbtn').textContent = '⏳'; $('#recbtn').classList.remove('on');
-  const srWait = P.sr ? new Promise(res => { P.srDone = res; setTimeout(res, 2000); try { P.sr.stop(); } catch { res(); } }) : Promise.resolve();
+  // 마지막 문장의 최종 인식 결과를 최대 3.5초 기다림 (느린 인터넷에서 끝부분 유실 방지)
+  const srWait = P.sr ? new Promise(res => { P.srDone = res; setTimeout(res, 3500); try { P.sr.stop(); } catch { res(); } }) : Promise.resolve();
   const mrWait = P.mr && P.mr.state !== 'inactive' ? new Promise(res => { P.mr.onstop = res; P.mr.stop(); setTimeout(res, 1500); }) : Promise.resolve();
   cleanupRec();
   await Promise.all([srWait, mrWait]);
@@ -771,7 +823,11 @@ async function endRec(){
   if (!text){
     P.phase = 'typed';
     openOverlay(`<button class="x" data-act="close">✕</button><h2>말소리를 알아듣지 못했어요</h2>
-      <p class="sub" style="margin:8px 0">${SR ? '주변이 조용한 곳에서 마이크에 가까이 다시 말해 보세요. (하트와 분석 횟수는 차감되지 않았어요)' : '이 브라우저는 음성 인식을 지원하지 않아요. 방금 말한 내용을 그대로 입력하면 속도·군말·논리를 분석해요.'}</p>
+      <p class="sub" style="margin:8px 0">${SR ? `하트와 분석 횟수는 차감되지 않았어요. 아래를 확인하고 다시 해 보세요.</p>
+      <div class="card" style="text-align:left"><b>🔧 음성 인식이 잘 안 될 때</b><ul style="margin:6px 0 0;padding-left:18px;line-height:1.8;font-size:14px">
+        <li><b>크롬</b>(또는 엣지)에서 열었는지 확인</li><li>"✅ 듣고 있어요"가 보인 <b>뒤에</b> 말하기 시작</li>
+        <li>마이크(이어폰)에 가까이, 또렷하고 조금 크게</li><li>주변 소음·음악 끄기</li>
+        <li>인터넷 연결 확인 (크롬 음성 인식은 인터넷을 써요)</li><li>주소창 왼쪽 자물쇠 → 마이크 <b>허용</b></li></ul></div><p class="sub">` : '이 브라우저는 음성 인식을 지원하지 않아요. 방금 말한 내용을 그대로 입력하면 속도·군말·논리를 분석해요.'}</p>
       ${SR ? '' : `<textarea id="typed" placeholder="말한 내용을 입력해 주세요"></textarea><button class="btn green" style="margin-top:12px" data-act="typedgo">분석하기</button>`}
       <button class="btn ghost" style="margin-top:12px" data-act="retry">다시 녹음하기</button>`, true);
     return;
