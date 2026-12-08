@@ -202,7 +202,7 @@ function tierModNote(md){
 }
 function courseSheet(id){
   const c = COURSES.find(x => x.id === id);
-  if (!c.free && !ENT.premium) return lockSheet(c.missions[0].id);
+  if (!courseOpen(c)) return lockSheet(c.missions[0].id); // 프리미엄 코스: 광고 특별 미션으로 연 미션이 있으면 열림
   openOverlay(`<button class="x" data-act="close" aria-label="닫기">✕</button><h2>${c.icon} ${c.name}</h2><p class="sub">${c.desc}</p>${c.missions.map(missionRow).join('')}`);
 }
 function openTrackItem(id){

@@ -420,8 +420,9 @@ function viewMap(){
     <div class="map">${nodes}</div>`;
 }
 
+const courseOpen = c => c.free || ENT.premium || c.missions.some(m => hasAccess(m.id)); // 광고 특별 미션으로 하루 연 미션 포함
 function courseCard(c){
-  const lock = !c.free && !st.premium;
+  const lock = !courseOpen(c);
   const got = c.missions.filter(m => cleared(m.id)).length;
   return `<button class="ccard ${lock?'lock':''}" data-act="course" data-id="${c.id}">
     <span class="big">${c.icon}</span><span class="grow"><span class="t">${c.name}</span> ${c.free?'<span class="tag ok">무료</span>':'<span class="tag pro">프리미엄</span>'}
@@ -430,10 +431,11 @@ function courseCard(c){
 
 function missionRow(m){
   const best = st.done[m.id];
-  return `<button class="ccard" data-act="start" data-id="${m.id}">
+  const open = hasAccess(m.id), prem = isPremiumItem(m.id);
+  return `<button class="ccard ${open ? '' : 'lock'}" data-act="start" data-id="${m.id}">
     <span class="big">${m.type==='read'?'📄':'💡'}</span>
-    <span class="grow"><span class="t">${esc(m.title)}</span> <span class="tag">${m.type==='read'?'읽기':'말하기'}</span><br>
-    <span class="sub">${best!=null ? `최고 ${best}점 ${'⭐'.repeat(starsOf(best))}` : '아직 도전 전'}${m.pass?` · 통과 ${m.pass}점`:''}</span></span><span>▶</span></button>`;
+    <span class="grow"><span class="t">${esc(m.title)}</span> <span class="tag">${m.type==='read'?'읽기':'말하기'}</span>${prem ? ` <span class="tag pro">${open && !ENT.premium ? '⭐ 오늘 체험' : '💎 PRO'}</span>` : ''}<br>
+    <span class="sub">${best!=null ? `최고 ${best}점 ${'⭐'.repeat(starsOf(best))}` : '아직 도전 전'}${m.pass?` · 통과 ${m.pass}점`:''}</span></span><span>${open ? '▶' : '🔒'}</span></button>`;
 }
 
 function leagueTable(week, myXp, frac){
@@ -660,7 +662,6 @@ function closeOverlay(){ cleanupRec(); setSaveCtx(null); try { speechSynthesis.c
 
 function startPractice(id){
   const m = ALL[id];
-  if (!st.premium && st.hearts <= 0){ modalHearts(); return; }
   if (m.type === 'read'){ if (!hasAccess(m.id)){ lockSheet(m.id); return; } } // 원고 읽기는 횟수 제한 없음
   else if (!preCheck(m.id)) return; // 무료 횟수·프리미엄 코스 권한 (서버 상태 기준)
   setSaveCtx(null);
@@ -849,7 +850,6 @@ async function finish(text){
   const t = today(), lvBefore = level(), stageBefore = stage();
   const passed = isPass(m, r.total);
   const firstClear = passed && !cleared(m.id);
-  if (!passed && !st.premium) st.hearts = Math.max(0, st.hearts - 1);
   const xp = Math.round(r.total / 5) + (passed ? 10 : 2) + (firstClear ? 10 : 0);
   const coins = (passed ? Math.round(r.total / 10) : 1) + (firstClear && m.pass ? 50 : 0);
   st.xp += xp; st.coins += coins; st.wk.xp += xp;
