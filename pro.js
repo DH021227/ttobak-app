@@ -20,7 +20,7 @@ function fillT(s, ex = {}){
     airline: a ? a.name : '희망 항공사', airlineEn: a ? a.en : 'our airline',
     fscLcc: a ? (a.type === 'FSC' ? '대형 항공사(FSC)' : '저비용 항공사(LCC)') : '항공사 유형',
     company: c ? c.name : '희망 기업', biz: c ? c.biz : '주력 사업', value: c ? c.value : '핵심가치',
-    industry: c ? c.industry : '지원 산업', job: j ? j.name : '희망',
+    industry: c ? c.industry : '지원 산업', motive: c ? c.motive : '이 회사가 고객의 일상에 꼭 필요한 가치를 만드는 곳이기 때문입니다. 고객으로서 느낀 만족을, 이제는 제가 직접 만들어 가고 싶습니다.', job: j ? j.name : '희망',
     target: ex.target || (a ? a.name : c ? c.name : '귀사'),
   };
   return String(s).replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m));

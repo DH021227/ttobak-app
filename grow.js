@@ -28,6 +28,7 @@ const SKILLS = {
 };
 const ROLE_FOCUS = { anchor:['pron','tone','logic'], host:['persuasion','situation','tone'], reporter:['situation','tone','logic'],
   weather:['pron','tone','fit'], crew:['situation','english','logic'], job:['logic','fit','persuasion'] };
+const STRONG = 90; // 이 점수 이상이면 약점으로 보지 않는다
 const skillAllowed = k => (k !== 'english' || st.role === 'crew' || (st.goal && st.goal.id === 'english'))
   && (k !== 'situation' || ['crew','host','reporter','job'].includes(st.role));
 function skillOfMission(id){ for (const k in SKILLS) if (Object.values(SKILLS[k].lv).flat().includes(id)) return k; return null; }
@@ -78,7 +79,7 @@ function recommend(limit = 3, exclude = null){
   const recs = [];
   for (const s of weak){
     if (recs.length >= limit) break;
-    if (s.avg >= 90 && recs.length) continue;
+    if (s.avg >= STRONG) continue;
     const key = s.k === 'speed' ? (s.dir === 'fast' ? 'speed_fast' : s.dir === 'slow' ? 'speed_slow' : null) : s.k;
     if (!key || !SKILLS[key] || recs.some(r => r.skill === key)) continue;
     const p = pickMission(key, s.avg < 60 ? 'easy' : s.avg < 80 ? 'mid' : 'hard', skip);
@@ -93,7 +94,7 @@ function recommend(limit = 3, exclude = null){
   }
   for (const k of [...focus, ...(ROLE_FOCUS[st.role] || [])]){
     if (recs.length >= limit) break;
-    if (!SKILLS[k] || recs.some(r => r.skill === k) || !skillAllowed(k)) continue;
+    if (!SKILLS[k] || recs.some(r => r.skill === k) || !skillAllowed(k) || (S[k] && S[k].avg >= STRONG)) continue;
     const p = pickMission(k, 'easy', skip);
     if (!p) continue;
     skip.add(p.id);
@@ -514,10 +515,10 @@ function weaknessCard(){
   const rows = Object.entries(S).filter(([k]) => CRIT_NAMES[k] && k !== 'face').sort((a, b) => a[1].avg - b[1].avg);
   if (!rows.length) return `<div class="card"><h3>🔍 나의 취약점 분석</h3><p class="sub">직업별 연습을 하면 항목별 강점과 약점을 분석해 드려요.</p></div>`;
   const trend = k => { const v = E.map(e => e.crit[k]).filter(x => x != null); if (v.length < 4) return null; const h = Math.floor(v.length / 2); return Math.round(avg(v.slice(h)) - avg(v.slice(0, h))); };
-  const body = rows.map(([k, v], i) => { const t = trend(k), key = k === 'speed' ? (v.dir === 'fast' ? 'speed_fast' : 'speed_slow') : k;
-    return `<div class="wk ${i < 2 ? 'weak' : ''}"><div class="row sp"><b>${i < 2 ? '⚠️ ' : ''}${CRIT_NAMES[k]}</b><span><b>${v.avg}점</b>${t == null ? '' : ` <span class="${t >= 0 ? 'up' : 'down'}">${t >= 0 ? '▲' : '▼'}${Math.abs(t)}</span>`}</span></div>
+  const body = rows.map(([k, v], i) => { const t = trend(k), key = k === 'speed' ? (v.dir ? `speed_${v.dir}` : null) : k, weak = v.avg < STRONG, mark = weak && i < 2;
+    return `<div class="wk ${mark ? 'weak' : ''}"><div class="row sp"><b>${mark ? '⚠️ ' : ''}${CRIT_NAMES[k]}</b><span><b>${v.avg}점</b>${t == null ? '' : ` <span class="${t >= 0 ? 'up' : 'down'}">${t >= 0 ? '▲' : '▼'}${Math.abs(t)}</span>`}</span></div>
       <div class="bar" style="height:7px;margin:4px 0"><i style="width:${v.avg}%"></i></div>
-      <p class="sub">${v.n}회 평가${SKILLS[key] ? ` · 추천 훈련: ${SKILLS[key].train}` : ''}</p></div>`; }).join('');
+      <p class="sub">${v.n}회 평가${weak && SKILLS[key] ? ` · 추천 훈련: ${SKILLS[key].train}` : ''}</p></div>`; }).join('');
   return ENT.premium ? `<div class="card"><h3>🔍 나의 취약점 분석</h3><p class="sub" style="margin-bottom:6px">최근 30회 평가 기준 · 낮은 순서</p>${body}</div>`
     : `<div class="card lockbox"><div class="blur"><h3>🔍 나의 취약점 분석</h3>${body}</div>
         <div class="cover"><b>🔒 개인 취약점 분석은 프리미엄</b><button class="btn sm" data-act="plans">플랜 보기</button></div></div>`;
