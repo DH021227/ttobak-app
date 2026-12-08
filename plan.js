@@ -9,7 +9,7 @@ const FREE_LIMIT = 3;
 const ENT = { loaded:false, offline:false, premium:false, premiumUntil:null, usage:{ used:0, limit:FREE_LIMIT, free:FREE_LIMIT, adBonus:0 },
   credits:{}, ads:{ enabled:false, provider:null, test:false, today:{}, caps:{}, dailyMax:0, minSeconds:15 }, unlocks:[], items:[], demo:false };
 const AD_REWARDS = {
-  adfree:{ name:'오늘 광고 없이 분석 보기', icon:'🚫' }, scriptplus:{ name:'AI 원고 추가 기능 오늘 체험', icon:'✍️' },
+  adfree:{ name:'오늘 광고 없이 분석 보기', icon:'🚫' }, scriptplus:{ name:'광고 보상 원고 팩·원고 추가 기능 오늘 열기', icon:'📺' },
   analysis:{ name:'AI 분석 1회 추가', icon:'🎙️' }, feedback:{ name:'상세 피드백·모범 답변 1회', icon:'✨' },
   followup:{ name:'꼬리 질문 1회', icon:'↪' }, mission:{ name:'오늘의 특별 미션 열기', icon:'⭐' }, item:{ name:'리본 핀 (꾸미기)', icon:'🎀' },
 };
@@ -20,11 +20,14 @@ const AD_CONFIG = { gptAdUnit:'' }; // 예: '/네트워크코드/ttobak_rewarded
 // 프리미엄: 기업·항공사 모의면접, 면접·PT 코스, 심화 AI 역할극. 원고 읽기·말하기 연습과 직업별 기본 역할극은 무료.
 const PREMIUM_ITEMS = new Set(['crew.airline.0','job.company.0','host.price.0','host.live.0','reporter.sudden.0','crew.complaint.0','crew.emergency.0','crew.english.3','job.pressure.0',
   'ci1','ci2','ci3','cp1','cp2','cp3']);
-const isPremiumItem = id => !!id && (id.startsWith('iv:') || PREMIUM_ITEMS.has(id));
-const hasAccess = id => !isPremiumItem(id) || ENT.premium || ENT.unlocks.includes(id);
+const isPremiumItem = id => !!id && (id.startsWith('iv:') || PREMIUM_ITEMS.has(id) || /^[a-z]+\.pro\.\d+$/.test(id)); // 💎 프리미엄 실전 과정 포함
+const isAdItem = id => !!id && /^[a-z]+\.adpack\.\d+$/.test(id);                                          // 📺 광고 보상 원고 팩
+const scriptPlusOk_ = () => ENT.premium || ENT.unlocks.includes('scriptplus');
+const hasAccess = id => isAdItem(id) ? scriptPlusOk_() : (!isPremiumItem(id) || ENT.premium || ENT.unlocks.includes(id));
+const tierOf = id => isAdItem(id) ? 'ad' : isPremiumItem(id) ? 'pro' : 'free';
 const remaining = () => ENT.usage.unlimited ? Infinity : Math.max(0, ENT.usage.limit - ENT.usage.used);
 const adFreeToday = () => ENT.premium;  // 분석 결과 전 광고 없음: 프리미엄만 (일반 무료·광고 보상은 짧은 광고)
-const scriptPlusOk = () => ENT.premium || ENT.unlocks.includes('scriptplus'); // AI 원고 읽기 추가 기능
+const scriptPlusOk = scriptPlusOk_; // AI 원고 읽기 추가 기능
 const recordDays = () => ENT.recordDays || (ENT.premium ? 365 : 30);         // 녹음 비교 기간
 const tierName = () => ENT.premium ? '💎 프리미엄' : ENT.unlocks.includes('scriptplus') ? '📺 광고 보상' : '🐣 일반 무료';
 const adsToday = () => Object.values(ENT.ads.today || {}).reduce((a, b) => a + b, 0);
@@ -153,11 +156,21 @@ function quotaSheet(){
     <p class="sub" style="text-align:center;margin-top:12px">기록 보기·도감·챌린지 둘러보기는 횟수와 상관없이 쓸 수 있어요.</p>
     <button class="linkbtn" data-act="plans">💎 플랜 비교 보기</button>`);
 }
+// 📺 광고 보상 콘텐츠(원고 팩) 잠금 안내: 보상형 광고(사용자가 선택) 또는 프리미엄
+function adLockSheet(item){
+  const t = TRK[item] ? missionFor(item).title : '광고 보상 원고 팩', left = adLeft('scriptplus');
+  openOverlay(`<button class="x" data-act="close" aria-label="닫기">✕</button><div style="text-align:center"><div style="font-size:44px">📺</div>
+    <h2>${esc(t)}</h2><p class="sub" style="margin:6px 0 14px">광고 보상 원고 팩이에요. 보상형 광고를 끝까지 보면 오늘 하루 <b>모든 직업의 원고 팩</b>과<br>🔊 모범 낭독 · 📊 문장별 분석 · ✍️ AI 원고 만들기가 함께 열려요.</p></div>
+    ${left ? `<button class="btn green" data-act="adreward" data-r="scriptplus" data-t="sheet">📺 광고 보고 오늘 하루 열기 (15초)</button>` : `<p class="note">${ENT.premium ? '' : '오늘은 이 광고 보상을 이미 받았어요. 내일 다시 열 수 있어요.'}</p>`}
+    <button class="btn ghost" style="margin-top:10px" data-act="plans">💎 프리미엄은 항상 열려 있어요</button>
+    <button class="btn ghost" style="margin-top:10px" data-act="close">닫기</button>`);
+}
 function lockSheet(item){
+  if (isAdItem(item)) return adLockSheet(item);
   const t = TRK[item] ? missionFor(item).title : item && item.startsWith('iv:') ? (item === 'iv:airline' ? '항공사별 AI 모의면접' : '기업별 AI 모의면접') : '프리미엄 커리큘럼';
   const left = adLeft('mission');
   openOverlay(`<button class="x" data-act="close" aria-label="닫기">✕</button><div style="text-align:center"><div style="font-size:44px">💎</div>
-    <h2>${esc(t)}</h2><p class="sub" style="margin:6px 0 14px">기업·항공사 모의면접과 심화 AI 역할극은 프리미엄 연습이에요.<br>원고 읽기·말하기 연습과 직업별 기본 역할극은 무료로 모두 이용할 수 있어요.</p></div>
+    <h2>${esc(t)}</h2><p class="sub" style="margin:6px 0 14px">💎 프리미엄 연습이에요 (모의면접·심화 역할극·프리미엄 실전 과정).<br>기본 원고 읽기·말하기 연습과 직업별 기본 역할극은 무료로 모두 이용할 수 있어요.</p></div>
     ${left ? `<button class="btn green" data-act="adreward" data-r="mission" data-t="${esc(item)}">📺 광고 보고 오늘 하루 체험하기</button>
       <p class="sub" style="text-align:center;margin-top:6px">특별 미션은 하루 1번 받을 수 있어요. 분석 횟수는 따로 1회 써요.</p>` : ''}
     <button class="btn ghost" style="margin-top:10px" data-act="plans">💎 플랜 비교 보기</button>
@@ -304,18 +317,18 @@ async function openPlans(reason = ''){
 
     <div class="plancard"><div class="row sp"><h3>🐣 일반 무료</h3><b>0원</b></div><ul>${li(['AI 음성 분석 무제한','기본 피드백(발음·속도·억양)과 기본 연습 기능','AI 원고 읽기 기본 기능 (원고 읽기·채점·빠뜨린 단어 표시)','녹음 음성 비교: 최근 1개월','녹음이 끝나고 분석 결과를 보기 전에 짧은 광고가 나와요'])}</ul></div>
     <div class="plancard ad"><div class="row sp"><h3>📺 광고 보상</h3><b>0원 · 원할 때만</b></div>
-      <ul>${li(['AI 음성 분석 무제한 · 녹음 음성 비교: 최근 1개월','분석 결과 전 짧은 광고는 일반 무료와 같아요','보상형 광고를 끝까지 보면: AI 원고 추가 기능·콘텐츠 체험(모범 낭독 듣기·문장별 분석·AI 원고 만들기)','추가 보상: 상세 피드백·꼬리 질문 이용권, 특별 미션, 꾸미기','중간에 닫으면 보상 없음 · 한 광고 보상은 한 번만'])}</ul>
+      <ul>${li(['AI 음성 분석 무제한 · 녹음 음성 비교: 최근 1개월','분석 결과 전 짧은 광고는 일반 무료와 같아요','보상형 광고를 끝까지 보면: 직업별 📺 광고 보상 원고 팩 + AI 원고 추가 기능(모범 낭독 듣기·문장별 분석·AI 원고 만들기) 오늘 하루 열림','추가 보상: 상세 피드백·꼬리 질문 이용권, 특별 미션, 꾸미기','중간에 닫으면 보상 없음 · 한 광고 보상은 한 번만'])}</ul>
       <p class="sub">${ENT.ads.enabled ? '🧪 지금은 <b>개발용 테스트 광고</b>로 동작해요. 실제 광고 SDK는 아직 연동되지 않았어요.' : prem ? '프리미엄은 광고가 없어요.' : '광고 보상은 서버 실행 시에만 이용할 수 있어요.'} 보상형 광고는 버튼을 눌렀을 때만 재생돼요.</p>
       ${!prem && adLeft('scriptplus') ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${adLeft('scriptplus') ? '<button class="btn ghost sm" data-act="adreward" data-r="scriptplus">📺 원고 추가 기능 체험</button>' : ''}</div>` : ''}</div>
     <div class="plancard pro"><div class="row sp"><h3>💎 프리미엄 구독</h3><b>월 9,900원</b></div>
-      <ul>${li(['모든 광고 제거','AI 음성 분석 무제한 · 녹음 음성 비교: 최근 1년','개인별 취약점 심층 분석과 맞춤형 코칭','AI 원고 읽기 전체 기능 (모범 낭독·문장별 분석·AI 원고 만들기 상시)','기업·항공사 모의면접, 심화 역할극, 상세 피드백·모범 답변·꼬리 질문 확장'])}</ul>
+      <ul>${li(['모든 광고 제거','AI 음성 분석 무제한 · 녹음 음성 비교: 최근 1년','개인별 취약점 심층 분석과 맞춤형 코칭','직업별 💎 프리미엄 실전 과정 (긴 실전 원고·실전 말하기)','AI 원고 읽기 전체 기능 (모범 낭독·문장별 분석·AI 원고 만들기 상시)','기업·항공사 모의면접, 심화 역할극, 상세 피드백·모범 답변·꼬리 질문 확장'])}</ul>
       ${prem ? `<p class="sub">✨ ${fmtDate(ENT.premiumUntil)}까지 이용 중이에요.</p><button class="btn ghost" data-act="checkout" data-id="premium_1m">1개월 연장하기</button>`
         : `<button class="btn green" data-act="checkout" data-id="premium_1m">💳 9,900원 결제하고 1개월 이용</button>`}
       <p class="sub" style="margin-top:6px">${adminOn() ? '🛠️ <b>관리자 모드</b>예요. 결제하기를 누르면 실제 결제 없이 바로 프리미엄이 적용돼요.'
         : '결제는 토스페이먼츠 <b>테스트 모드</b>라 실제로 청구되지 않아요. 결제 승인은 서버가 토스에 확인한 뒤에만 구독 기간을 부여해요. 매달 자동 결제(정기결제)는 아직 연동되지 않아 1개월 이용권으로 제공돼요.'}</p></div>
     <div class="card"><h3>📋 이용권별 기능 비교</h3><table class="ptable"><tr><th></th><th>일반 무료</th><th>광고 보상</th><th>프리미엄</th></tr>
       ${[['AI 음성 분석','무제한','무제한','무제한'],['기본 피드백·연습','✅','✅','✅'],['녹음 음성 비교','최근 1개월','최근 1개월','최근 1년'],['분석 결과 전 광고','짧은 광고','짧은 광고','없음'],
-         ['AI 원고 읽기','기본','추가 기능 체험','전체'],['상세 피드백·꼬리 질문','🔒','이용권','✅'],['취약점 심층 분석·맞춤 코칭','🔒','🔒','✅'],['기업 모의면접·심화 역할극','🔒','특별 미션 체험','✅']]
+         ['AI 원고 읽기','기본','추가 기능 체험','전체'],['직업별 기본 연습(원고·말하기·기본 역할극)','✅','✅','✅'],['📺 직업별 광고 보상 원고 팩','🔒','광고 보면 오늘 열림','✅'],['💎 직업별 프리미엄 실전 과정','🔒','특별 미션으로 하루 1개','✅'],['상세 피드백·꼬리 질문','🔒','이용권','✅'],['취약점 심층 분석·맞춤 코칭','🔒','🔒','✅'],['기업 모의면접·심화 역할극','🔒','특별 미션 체험','✅']]
         .map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</table></div>
     <div class="card"><h3>📜 광고 보상 내역</h3><div id="adhist"><p class="sub">불러오는 중…</p></div></div>`, true);
   try {
@@ -459,7 +472,7 @@ const PLAN_ACT = {
     if (d.r === 'item'){ render(); return; }
     if (d.r === 'analysis'){ closeOverlay(); toast('🎙️ AI 분석 1회가 추가됐어요'); }
     if (d.r === 'adfree'){ refreshSaveBox(); return toast('🚫 오늘은 광고 없이 바로 분석 결과를 볼 수 있어요'); }
-    if (d.r === 'scriptplus'){ toast('✍️ 오늘 하루 AI 원고 추가 기능이 열렸어요'); if (P && P.phase === 'ready' && P.rerender) return P.rerender(); if (RES && !$('#overlay').hidden) return rerenderResult(); return render(); }
+    if (d.r === 'scriptplus'){ toast('📺 오늘 하루 광고 보상 원고 팩과 원고 추가 기능이 열렸어요'); if (d.t === 'sheet') return closeOverlay(); if (P && P.phase === 'ready' && P.rerender) return P.rerender(); if (RES && !$('#overlay').hidden) return rerenderResult(); return render(); }
   },
   recsave: () => saveRecording(),
   pfrec: () => { closeOverlay(); st.tab = 'me'; st.seg = 'report'; st.pseg = 'rec'; save(); render(); scrollTo(0, 0); },

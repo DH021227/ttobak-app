@@ -358,3 +358,14 @@ select.inp{appearance:auto}
 .ptable td:first-child,.ptable th:first-child{text-align:left;font-weight:800;width:30%}
 .ptable th{font-size:12px;color:var(--brown)}
 .admincard{border-color:#C9B6FF;background:linear-gradient(135deg,#F4EFFF,#fff)}
+/* 이용권별 직업 연습 구분 */
+.tag.ad{background:#E3F0FF;color:#1E5FB8}
+.tiermod.ad{border-color:#C8DCFF;background:linear-gradient(135deg,#EEF5FF,#fff)}
+.tiermod.pro{border-color:#D9C8FF;background:linear-gradient(135deg,#F4EFFF,#fff)}
+.tiermod .sub .linkbtn{margin-left:4px}
+.tiercols{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.tiercol{border:2px solid var(--line);border-radius:12px;padding:8px 6px;text-align:center;font-size:12px;background:#fff}
+.tiercol b{display:block;font-size:12.5px}.tiercol .n{display:block;font-weight:900;font-size:18px;margin:2px 0}
+.tiercol p{margin:0;color:var(--brown);line-height:1.35;word-break:keep-all}
+.tiercol.ad{border-color:#C8DCFF}.tiercol.pro{border-color:#D9C8FF}
+.tiercol.on{box-shadow:0 0 0 3px #58CC02 inset}

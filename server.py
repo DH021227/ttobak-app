@@ -317,7 +317,8 @@ PREMIUM_TRACK_ITEMS = {"crew.airline.0", "job.company.0",
 def is_premium_item(item):
     if not item:
         return False
-    return item.startswith("iv:") or item in PREMIUM_TRACK_ITEMS or item in PREMIUM_COURSES
+    # 직업별 "프리미엄 실전 과정"(예: anchor.pro.0)도 프리미엄 — plan.js isPremiumItem과 같은 규칙
+    return item.startswith("iv:") or item in PREMIUM_TRACK_ITEMS or item in PREMIUM_COURSES or bool(re.fullmatch(r"[a-z]+\.pro\.\d+", item))
 
 
 def premium_until(con, ck):

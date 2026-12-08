@@ -164,8 +164,11 @@ function itemRow(it){
   const prem = isPremiumItem(it.id), open = hasAccess(it.id);
   const sub = it.type === 'interview' ? '기업·직무·유형을 골라 실전처럼 · 꼬리 질문 포함'
     : best != null ? `최고 ${best}점 ${'⭐'.repeat(starsOf(best))}` : '아직 도전 전';
+  const tier = tierOf(it.id);
+  const tierTag = tier === 'ad' ? ` <span class="tag ad">${open && !ENT.premium ? '📺 오늘 열림' : '📺 광고 보상'}</span>`
+    : tier === 'pro' ? ` <span class="tag pro">${open && !ENT.premium ? '⭐ 오늘 체험' : '💎 PRO'}</span>` : '';
   return `<button class="ccard ${open ? '' : 'lock'}" data-act="trk" data-id="${it.id}"><span class="grow"><span class="t">${esc(m.title)}</span> <span class="tag">${tag}</span>${it.camera ? ' <span class="tag">📹 카메라</span>' : ''}
-    ${prem ? ` <span class="tag pro">${open && !ENT.premium ? '⭐ 오늘 체험' : '💎 PRO'}</span>` : ''}<br>
+    ${tierTag}<br>
     <span class="sub">${sub}</span></span><span>${open ? '▶' : '🔒'}</span></button>`;
 }
 function viewTrack(){
@@ -176,10 +179,26 @@ function viewTrack(){
         <p class="sub" style="color:#5b4a2a">${peek ? '다른 직업 둘러보는 중' : esc(targetLabel())}</p></div>
         ${peek ? '<button class="btn sm" data-act="unpeek">내 목표로</button>' : '<button class="btn ghost sm" data-act="rolechange">목표 변경</button>'}</div></div>
     <p class="note">${AIX.on ? '🤖 AI 연결됨 · 면접관 꼬리 질문, 역할극 대화, 답변 평가를 Claude가 맡아요.' : '📐 지금은 규칙 기반 모드예요. 서버에 Claude API 키를 연결하면 AI가 실시간으로 대화하고 평가해요.'}</p>
-    ${TRACKS[r.id].map((md, i) => `<div class="card"><h3>${md.icon} ${md.name}</h3>${md.items.map(itemRow).join('')}</div>${i === 0 && !peek ? genScriptCardHTML() : ''}`).join('')}
+    ${tierLegendHTML(r)}
+    ${TRACKS[r.id].map((md, i) => `<div class="card ${md.tier ? 'tiermod ' + md.tier : ''}"><h3>${md.icon} ${md.name}</h3>${md.tier ? tierModNote(md) : ''}${md.items.map(itemRow).join('')}</div>${i === 0 && !peek ? genScriptCardHTML() : ''}`).join('')}
     <h3 style="margin:18px 0 6px">📚 공통 코스</h3>${COURSES.map(courseCard).join('')}
     <h3 style="margin:18px 0 6px">🔁 다른 직업 연습도 해 보기</h3>
     <div class="pills" style="margin-bottom:12px">${ROLES.filter(x => x.id !== r.id).map(x => `<button class="pill" data-act="peekrole" data-id="${x.id}">${x.icon} ${x.name}</button>`).join('')}</div>`;
+}
+// 이 직업에서 이용권별로 할 수 있는 것 (한눈에)
+function tierLegendHTML(r){
+  const items = TRACKS[r.id].flatMap(md => md.items), n = t => items.filter(it => tierOf(it.id) === t).length;
+  const cur = ENT.premium ? 'pro' : scriptPlusOk() ? 'ad' : 'free';
+  const col = (t, icon, name, desc) => `<div class="tiercol ${t} ${cur === t ? 'on' : ''}"><b>${icon} ${name}</b><span class="n">${n(t)}개</span><p>${desc}</p></div>`;
+  return `<div class="card tierlegend"><div class="row sp"><h3>이용권별 ${esc(r.name)} 연습</h3><button class="btn ghost sm" data-act="plans">비교</button></div>
+    <div class="tiercols">${col('free', '🐣', '일반 무료', '기본 원고 읽기·말하기·기본 역할극')}${col('ad', '📺', '광고 보상', '광고 보면 오늘 원고 팩·원고 추가 기능')}${col('pro', '💎', '프리미엄', '모의면접·심화 역할극·실전 과정')}</div>
+    <p class="sub" style="margin-top:6px">지금: <b>${cur === 'pro' ? '💎 프리미엄 — 모두 열려 있어요' : cur === 'ad' ? '📺 광고 보상 — 오늘 원고 팩이 열렸어요' : '🐣 일반 무료'}</b></p></div>`;
+}
+function tierModNote(md){
+  if (md.tier === 'ad') return ENT.premium ? '<p class="sub">💎 프리미엄은 항상 열려 있어요</p>'
+    : scriptPlusOk() ? '<p class="sub">✅ 오늘 하루 열렸어요 (광고 보상)</p>'
+    : `<p class="sub">보상형 광고를 보면 오늘 하루 열려요 · ${adLeft('scriptplus') ? '<button class="linkbtn" data-act="adreward" data-r="scriptplus">📺 광고 보고 열기</button>' : '오늘은 이미 받았어요'}</p>`;
+  return ENT.premium ? '<p class="sub">💎 프리미엄 이용 중</p>' : '<p class="sub">💎 프리미엄 전용 · 홈의 특별 미션(광고)으로 하루 1개 체험할 수 있어요</p>';
 }
 function courseSheet(id){
   const c = COURSES.find(x => x.id === id);
