@@ -176,7 +176,7 @@ function viewTrack(){
         <p class="sub" style="color:#5b4a2a">${peek ? '다른 직업 둘러보는 중' : esc(targetLabel())}</p></div>
         ${peek ? '<button class="btn sm" data-act="unpeek">내 목표로</button>' : '<button class="btn ghost sm" data-act="rolechange">목표 변경</button>'}</div></div>
     <p class="note">${AIX.on ? '🤖 AI 연결됨 · 면접관 꼬리 질문, 역할극 대화, 답변 평가를 Claude가 맡아요.' : '📐 지금은 규칙 기반 모드예요. 서버에 Claude API 키를 연결하면 AI가 실시간으로 대화하고 평가해요.'}</p>
-    ${TRACKS[r.id].map(md => `<div class="card"><h3>${md.icon} ${md.name}</h3>${md.items.map(itemRow).join('')}</div>`).join('')}
+    ${TRACKS[r.id].map((md, i) => `<div class="card"><h3>${md.icon} ${md.name}</h3>${md.items.map(itemRow).join('')}</div>${i === 0 && !peek ? genScriptCardHTML() : ''}`).join('')}
     <h3 style="margin:18px 0 6px">📚 공통 코스</h3>${COURSES.map(courseCard).join('')}
     <h3 style="margin:18px 0 6px">🔁 다른 직업 연습도 해 보기</h3>
     <div class="pills" style="margin-bottom:12px">${ROLES.filter(x => x.id !== r.id).map(x => `<button class="pill" data-act="peekrole" data-id="${x.id}">${x.icon} ${x.name}</button>`).join('')}</div>`;
@@ -238,7 +238,7 @@ function proPractice(idOrM, extra = {}){
   // 원고 읽기(읽기 미션, 원고가 있는 말하기)는 횟수 제한 없음 — 프리미엄 권한만 확인
   if (m.type === 'read' || hasScript(m)){ if (!hasAccess(m.id)){ lockSheet(m.id); return; } }
   else if (!preCheck(m.id)) return; // 무료 횟수·프리미엄 권한 (서버 상태 기준)
-  cleanupRec();
+  cleanupRec(); setSaveCtx(null);
   P = { m, phase:'ready', lang:m.lang === 'en' ? 'en-US' : 'ko-KR', rerender:proPracticeRender, onDone:proFinish };
   proPracticeRender();
 }
@@ -257,7 +257,8 @@ function proPracticeRender(){
     : `${modeTabs}<p class="sub" style="margin:8px 0">${m.lang === 'en' ? '영어로 답해 보세요' : '질문에 답해 보세요'} · 목표 ${m.time[0]}~${m.time[1]}초</p><div class="target">${m.lang === 'en' ? '🌐 ' : 'Q. '}${esc(m.prompt)}</div>`;
   openOverlay(`<div><button class="x" data-act="close" aria-label="닫기">✕</button><div class="sub">${esc(m.group)}</div><h2>${esc(m.title)}</h2></div>
     ${m.camera ? `<div class="camwrap"><video id="cam" autoplay muted playsinline></video><span class="camtip">📹 렌즈를 시청자라고 생각하세요${AIX.on ? ' · 녹음을 끝낼 때 사진 1장이 표정 분석에 쓰여요' : ''}</span></div>` : ''}
-    ${body}${m.tip ? `<p class="sub" style="margin-top:8px">💡 또박이 팁: ${esc(m.tip)}</p>` : ''}
+    ${body}${m.type === 'read' || P.mode === 'script' ? `<div class="row" style="margin-top:8px">${scriptPlusButton('🔊 모범 낭독 듣기', 'listen')}</div>` : ''}
+    ${m.tip ? `<p class="sub" style="margin-top:8px">💡 또박이 팁: ${esc(m.tip)}</p>` : ''}
     ${recDock()}`, true);
   if (m.camera) startCam();
 }
@@ -273,9 +274,9 @@ async function proFinish(text){
   const ev = await evaluate(m, text, p, { kind:m.type, snapshot:p.snapshot, lang:m.lang, ticket });
   if (P !== p) return; // 그사이 창을 닫음
   const rw = proReward(TRK[m.id] ? m.id : null, m.title, ev, p.dur);
-  const recId = await saveRec(p, m, ev.total);
   const kind = m.challenge ? 'challenge' : m.kind || 'track';
-  growAfter({ kind, id:m.id, title:m.title, total:ev.total, ev, text, m, recId, dur:p.dur });
+  growAfter({ kind, id:m.id, title:m.title, total:ev.total, ev, text, m, recId:null, dur:p.dur });
+  setSaveCtx({ blob:p.blob, title:m.title, total:ev.total, mid:m.id, kind:m.kind || 'track', pf:st.portfolio[st.portfolio.length - 1] });
   p.phase = 'result';
   LAST_M = m;
   if (m.challenge) CH_LAST = { cid:m.challenge, ev, text, blob:p.blob };
@@ -285,11 +286,7 @@ async function proFinish(text){
     <button class="btn ghost" style="margin:10px 0 20px" data-act="again">🔁 같은 연습 다시 하기</button>` }), true);
 }
 let LAST_M = null, CH_LAST = null;
-// 녹음 저장 동의 시 이 기기(IndexedDB)에 저장 → 포트폴리오에서 과거/최근 비교
-async function saveRec(p, m, total){
-  if (!st.saveRec || !p.blob) return null;
-  try { return await recPut({ t:Date.now(), title:m.title, total, blob:p.blob, mid:m.id, kind:m.kind || 'track' }); } catch { return null; }
-}
+// 녹음은 결과 화면의 '💾 저장하기'를 눌렀을 때만 이 기기(IndexedDB)에 저장된다 (plan.js saveRecording)
 
 // ───────────────────────── 답변 평가 (8개 항목 + 표정) ─────────────────────────
 const CRIT_NAMES = { pron:'발음 정확도', speed:'말하기 속도', tone:'억양·전달력', logic:'논리성·구성', persuasion:'설득력·구체성',
@@ -481,9 +478,11 @@ function proResultHTML(m, ev, text, o = {}){
         <div class="cover"><b>🔒 모범 답변</b></div></div>`
       : `<div class="card better"><h3>✨ 더 나은 답변 예시</h3><p>${esc(ev.better)}</p>${/\[[^\]]+\]/.test(ev.better) ? '<p class="sub" style="margin-top:6px">[ ] 부분을 내 경험으로 채워 말해 보세요.</p>' : ''}</div>`) : ''}
     ${o.follow ? followCardHTML(m, ev, text) : ''}
+    ${m.type === 'read' ? sentenceCardHTML(m, ev) : ''}
     ${o.snapshot ? `<div class="card"><h3>📸 녹음 끝 무렵 내 모습</h3><img class="snap" src="${o.snapshot}" alt="녹화 중 내 모습"></div>` : ''}
     <div class="card"><h3>${o.transcriptHTML ? '대화 기록' : '내 답변'}</h3>${trans}
       ${P && P.blob && !o.transcriptHTML ? '<button class="btn ghost sm" style="margin-top:10px" data-act="play">▶ 내 녹음 듣기</button>' : ''}</div>
+    ${o.transcriptHTML ? '' : saveBoxHTML()}
     ${o.buttons || ''}`;
 }
 
@@ -554,7 +553,7 @@ async function ivStart(type){
 }
 function ivAsk(){
   const org = ivOrg(), cur = IV.cur, t = ivType();
-  cleanupRec();
+  cleanupRec(); setSaveCtx(null);
   const m = { id:'iv', type:'speak', lang:IV.lang, title:`${org.name} ${t.name}`, prompt:cur.q,
     time:IV.follow ? [15, 60] : IV.time, ideal:IV.lang === 'en' ? [110, 160] : [250, 340],
     kw:IV.kind === 'company' ? JOBS[IV.job].kw : [], role:IV.kind === 'airline' ? 'crew' : 'job', group:`${org.name} 모의면접` };
@@ -574,9 +573,9 @@ async function ivAnswered(text){
   const ev = await evaluate(m, text, p, { kind:'interview', qtype:iv.type, lang:iv.lang, lastPrompt:cur.q, ticket:iv.ticket, interview:true,
     context:`${ivOrg().name} ${iv.kind === 'company' ? JOBS[iv.job].name + ' 직무 ' : '객실승무원 '}${ivType().name}${iv.follow ? ' (꼬리 질문)' : ''}`, fill:ivFill() });
   if (IV !== iv || P !== p) return;
-  const recId = await saveRec(p, { ...m, title:`${ivOrg().name} · ${cur.q.slice(0, 30)}`, kind:'interview' }, ev.total);
-  growAfter({ kind:'iv_answer', id:`iv:${iv.org}:${iv.type}`, title:m.title, total:ev.total, ev, text, m, recId, dur:p.dur,
+  growAfter({ kind:'iv_answer', id:`iv:${iv.org}:${iv.type}`, title:m.title, total:ev.total, ev, text, m, recId:null, dur:p.dur,
     org:iv.org, orgName:ivOrg().name, ivKind:iv.kind, type:iv.type, q:cur.q, qsrc:cur.src, follow:iv.follow });
+  setSaveCtx({ blob:p.blob, title:`${ivOrg().name} · ${cur.q.slice(0, 30)}`, total:ev.total, mid:m.id, kind:'interview', pf:st.portfolio[st.portfolio.length - 1] });
   iv.answers.push({ q:cur.q, src:cur.src, follow:iv.follow, text, ev, dur:p.dur || 0 });
   iv.asked.push(cur.q);
   const maxDepth = ENT.premium ? 2 : 1; // 프리미엄: 꼬리 질문 확장(질문당 2개)
@@ -722,7 +721,6 @@ async function rpReport(){
 const PRO_ACT = {
   pmode: d => {
     if (!P || P.phase !== 'ready') return;
-    if (d.v === 'free' && !ENT.premium && remaining() <= 0) return quotaSheet(); // 내 말로 답하기는 AI 분석 1회 사용
     P.mode = d.v; proPracticeRender();
   },
   login: d => {

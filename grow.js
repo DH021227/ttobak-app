@@ -454,25 +454,28 @@ function pfGrow(){
 }
 function pfRec(){
   setTimeout(fillRecCompare, 0);
-  return `<div class="card"><div class="toggle" style="border:0;padding:0"><div><b>🎧 녹음 저장</b><p class="sub">켜면 연습 녹음을 이 기기에만 저장해 과거와 최근을 비교할 수 있어요.</p></div>
-      <button class="sw ${st.saveRec ? 'on' : ''}" data-act="saverec" role="switch" aria-checked="${st.saveRec}" aria-label="녹음 저장"></button></div></div>
+  return `<div class="card"><b>🎧 녹음 음성 비교 · 최근 ${ENT.premium ? '1년' : '1개월'}</b><p class="sub">연습 결과 화면에서 <b>💾 저장하기</b>를 누른 녹음만 이 기기에 저장돼요.
+      ${ENT.premium ? '💎 프리미엄은 최근 1년 녹음을 비교할 수 있어요.' : '일반 무료·광고 보상은 최근 1개월 녹음을 비교해요. 💎 프리미엄은 최근 1년까지 비교할 수 있어요.'}</p>
+      ${ENT.premium ? '' : '<button class="btn ghost sm" style="margin-top:8px" data-act="plans">이용권 비교 보기</button>'}</div>
     <div id="reccmp"><p class="sub">불러오는 중…</p></div>`;
 }
 async function fillRecCompare(){
   const el = $('#reccmp'); if (!el) return;
   let list = []; try { list = (await recAll()) || []; } catch {}
-  if (!list.length){ el.innerHTML = `<div class="card"><p class="sub">${st.saveRec ? '아직 저장된 녹음이 없어요. 연습하면 자동으로 저장돼요.' : '녹음 저장을 켜면 다음 연습부터 녹음이 쌓여요.'}</p></div>`; return; }
+  if (!list.length){ el.innerHTML = `<div class="card"><p class="sub">아직 저장된 녹음이 없어요. 연습이 끝나면 결과 화면에서 💾 저장하기를 눌러 보세요.</p></div>`; return; }
+  const since = Date.now() - recordDays() * 864e5, all = list.length, old = list.filter(r => r.t < since).length;
+  list = list.filter(r => r.t >= since);
   const groups = {};
   list.forEach(r => { const k = r.mid || r.title; (groups[k] = groups[k] || []).push(r); });
   const cmpGroups = Object.values(groups).filter(g => g.length >= 2);
-  const cmp = !ENT.premium ? (cmpGroups.length ? `<div class="card lockbox"><div class="blur"><h3>${esc(cmpGroups[0][0].title)}</h3><p class="sub">처음과 최근 비교</p><p>처음 62점 → 최근 81점</p></div>
-      <div class="cover"><b>🔒 과거·최근 음성 비교는 프리미엄</b><button class="btn sm" data-act="plans">플랜 보기</button></div></div>` : '') : cmpGroups.map(g => { g.sort((a, b) => a.t - b.t); const a = g[0], b = g[g.length - 1], d = b.total - a.total;
+  const cmp = cmpGroups.map(g => { g.sort((a, b) => a.t - b.t); const a = g[0], b = g[g.length - 1], d = b.total - a.total;
     return `<div class="card cmp"><h3>${esc(b.title)}</h3><p class="sub">${g.length}번 녹음 · 처음과 최근 비교</p>
       <div class="cmprow"><div><span class="sub">처음 · ${new Date(a.t).toLocaleDateString('ko-KR')}</span><b>${a.total}점</b><button class="btn ghost sm" data-act="recplay" data-id="${a.id}">▶ 듣기</button></div>
         <div class="arrow ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}</div>
         <div><span class="sub">최근 · ${new Date(b.t).toLocaleDateString('ko-KR')}</span><b>${b.total}점</b><button class="btn ghost sm" data-act="recplay" data-id="${b.id}">▶ 듣기</button></div></div></div>`; }).join('');
   el.innerHTML = `${cmp || '<div class="card"><p class="sub">같은 연습을 두 번 이상 녹음하면 과거와 최근 목소리를 나란히 비교할 수 있어요.</p></div>'}
-    <div class="card"><div class="row sp"><h3>전체 녹음 ${list.length}개</h3><button class="btn ghost sm" data-act="delrecs">모두 삭제</button></div>
+    ${old ? `<p class="note">📦 ${recordDays() === 365 ? '1년' : '1개월'}보다 오래된 녹음 ${old}개는 비교에서 빠졌어요${ENT.premium ? '' : ' · 💎 프리미엄은 최근 1년까지 비교해요'}.</p>` : ''}
+    <div class="card"><div class="row sp"><h3>최근 ${recordDays() === 365 ? '1년' : '1개월'} 녹음 ${list.length}개${all > list.length ? ` <small class="sub">(전체 ${all}개)</small>` : ''}</h3><button class="btn ghost sm" data-act="delrecs">모두 삭제</button></div>
     <div class="reclist">${list.sort((a, b) => b.t - a.t).slice(0, 40).map(r => `<div class="r"><span class="grow"><b>${esc(r.title)}</b> · ${r.total}점<br>${new Date(r.t).toLocaleString('ko-KR')}</span>
       <button class="btn ghost sm" data-act="recplay" data-id="${r.id}">▶</button><button class="btn ghost sm" data-act="recdel" data-id="${r.id}">🗑</button></div>`).join('')}</div></div>`;
 }

@@ -345,3 +345,16 @@ select.inp{appearance:auto}
 .item.locked{opacity:.7;background:#FBF6E6}
 @media (min-width:520px){#app{margin:18px 0;min-height:calc(100dvh - 36px);border-radius:30px;overflow:hidden}.nav{bottom:18px;border-radius:0 0 30px 30px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 이용권 3단계: 녹음 저장 상자 · 보상 선택 · 문장별 분석 · 기능 비교표 */
+.savebox{background:linear-gradient(135deg,#F1FBE8,#fff);border-color:#CDEBB4}
+.savebox .btn small{font-weight:700;opacity:.8}
+.adchoice{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:6px}
+.sentrow{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.sentrow:last-of-type{border-bottom:0}.sentrow.worst{background:#FFF1F1;border-radius:8px;padding:7px 8px}
+.sentrow b.up{color:#3a9a00}.sentrow b.down{color:#E23B3B}
+.genscript .inp{margin-top:0}
+.ptable{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}
+.ptable th,.ptable td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:center;word-break:keep-all}
+.ptable td:first-child,.ptable th:first-child{text-align:left;font-weight:800;width:30%}
+.ptable th{font-size:12px;color:var(--brown)}
+.admincard{border-color:#C9B6FF;background:linear-gradient(135deg,#F4EFFF,#fff)}

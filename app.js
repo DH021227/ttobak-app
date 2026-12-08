@@ -387,7 +387,7 @@ function showForm(id, peek = false){
 
 function topbar(){
   return `<header class="top"><div class="brand">또박<span>.</span></div>
-    <button class="chip" data-act="plans" title="오늘 남은 AI 분석">🎙️ ${ENT.premium ? '∞' : remaining()}</button>
+    <button class="chip" data-act="plans" title="내 이용권">${tierName()}</button>
     <span class="chip" title="연속 학습일">🔥 ${st.streak}</span>
     <span class="chip" title="하트">❤️ ${st.premium ? '∞' : st.hearts}</span>
     <span class="chip" title="모이 코인">🪙 ${st.coins}</span></header>`;
@@ -507,9 +507,9 @@ function meSet(){
   return `<div class="card">
       <div class="toggle"><div><b>닉네임</b><p class="sub">${esc(st.name)}</p></div><button class="btn ghost sm" data-act="rename">변경</button></div>
       ${proSettingsRows()}
-      <div class="toggle"><div><b>내 플랜</b><p class="sub">${ENT.premium ? `💎 PREMIUM · ${fmtDate(ENT.premiumUntil)}까지` : `🐣 FREE · 오늘 AI 분석 ${ENT.usage.used}/${ENT.usage.limit}`}${ENT.offline ? ' · 오프라인 모드' : ''}</p></div>
+      <div class="toggle"><div><b>내 플랜</b><p class="sub">${ENT.premium ? `💎 프리미엄 · ${fmtDate(ENT.premiumUntil)}까지` : tierName()}${ENT.offline ? ' · 파일로 열림(이 기기 저장)' : ''}</p></div>
         <button class="btn sm" data-act="plans">플랜 보기</button></div>
-      ${sw('saverec', st.saveRec, '녹음 저장 동의', '켜면 녹음을 이 기기에만 저장해 다시 들을 수 있어요. 끄면 분석 후 바로 버려요.')}
+      ${sw('admintoggle', adminOn(), '🛠️ 관리자 모드', adminOn() ? '켜짐 · 결제하기를 누르면 결제 없이 프리미엄이 적용돼요 (플랜 페이지에서 프리미엄 켜기/끄기)' : '꺼짐 · 일반 사용자와 똑같은 화면이에요')}
       <div class="toggle"><div><b>저장된 녹음 모두 삭제</b><p class="sub">이 기기에 저장된 녹음 파일을 지워요.</p></div><button class="btn red sm" data-act="delrecs">삭제</button></div>
       <div class="toggle"><div><b>모든 데이터 초기화</b><p class="sub">레벨·기록·코인을 처음 상태로 되돌려요.</p></div><button class="btn ghost sm" data-act="reset">초기화</button></div>
     </div>
@@ -657,13 +657,14 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let P = null; // 진행 중인 연습 세션
 
 function openOverlay(html, full){ const o = $('#overlay'); o.hidden = false; o.innerHTML = `<div class="sheet ${full?'full':''}">${html}</div>`; }
-function closeOverlay(){ cleanupRec(); try { speechSynthesis.cancel(); } catch {} const o = $('#overlay'); o.hidden = true; o.innerHTML = ''; P = null; B = null; PAY = null; render(); }
+function closeOverlay(){ cleanupRec(); setSaveCtx(null); try { speechSynthesis.cancel(); } catch {} const o = $('#overlay'); o.hidden = true; o.innerHTML = ''; P = null; B = null; PAY = null; render(); }
 
 function startPractice(id){
   const m = ALL[id];
   if (!st.premium && st.hearts <= 0){ modalHearts(); return; }
   if (m.type === 'read'){ if (!hasAccess(m.id)){ lockSheet(m.id); return; } } // 원고 읽기는 횟수 제한 없음
   else if (!preCheck(m.id)) return; // 무료 횟수·프리미엄 코스 권한 (서버 상태 기준)
+  setSaveCtx(null);
   P = { m, phase:'ready' };
   openOverlay(practiceHTML(), true);
 }
@@ -858,9 +859,9 @@ async function finish(text){
   if (st.history.length > 300) st.history.shift();
   const nb = checkBadges(r);
   save();
-  if (st.saveRec && P.blob) recPut({ t:Date.now(), title:m.title, total:r.total, blob:P.blob, mid:m.id, kind:'adventure' }).catch(() => {});
   growAfter({ kind:'adventure', id:m.id, title:m.title, total:r.total, text, spm:r.spm,
     crit:{ pron:r.pron, speed:r.speed, tone:r.inton, logic:r.content }, m:{ ideal:m.ideal, role:st.role, lang:'ko', prompt:m.prompt || m.text } });
+  setSaveCtx({ blob:P.blob, title:m.title, total:r.total, mid:m.id, kind:'adventure', pf:st.portfolio[st.portfolio.length - 1] });
   P.reward = { xp, coins, passed, firstClear, nb, lvUp: level() > lvBefore, evolve: stage() > stageBefore };
   openOverlay(resultHTML(), true);
 }
@@ -915,6 +916,7 @@ function resultHTML(){
     ${content}
     <div class="card"><h3>내 말하기</h3>${transcript}
       ${P.blob ? `<button class="btn ghost sm" style="margin-top:10px" data-act="play">▶ 내 녹음 듣기</button>` : ''}</div>
+    ${saveBoxHTML()}
     <p class="sub" style="margin:4px 0 12px">※ 음성 인식이 “음, 어” 같은 군말을 지워서 받아쓰는 경우가 있어요. 군말 점수는 참고용이에요.</p>
     <div class="row" style="gap:10px;padding-bottom:20px">
       <button class="btn ghost" data-act="retry">다시 하기</button>
@@ -1153,7 +1155,8 @@ function loadToss(){
 
 async function checkout(pid){
   const p = PRODUCTS[pid]; if (!p) return;
-  if (pid === 'premium_1m' && ENT.demo) return adminPremium(); // 관리자 모드: 결제 없이 프리미엄 (서버가 관리자 모드일 때만)
+  if (pid === 'premium_1m' && adminOn()) return adminPremium(); // 관리자 모드: 결제 없이 프리미엄
+  if (ENT.offline) return toast('실제 결제는 온라인(서버) 버전에서 할 수 있어요. 관리자 모드를 켜면 결제 없이 프리미엄을 볼 수 있어요.');
   cleanupRec(); P = null; PAY = null;
   openOverlay(`<button class="x" data-act="close" aria-label="닫기">✕</button><h2>결제하기</h2>
     <div class="card row"><span style="font-size:34px">${p.e}</span><div class="grow"><b>${esc(p.name)}</b>
@@ -1282,7 +1285,6 @@ const ACT = {
   brematch: () => startLocal(),
   baccept: () => { if (!PENDING_CH) return; B = { kind:'recv', ch:PENDING_CH, wager:PENDING_CH.w, bet:PENDING_CH.b, missions:[PENDING_CH.m] }; PENDING_CH = null; turnIntro(); },
   share: d => shareLink(d.link, d.text),
-  saverec: () => { st.saveRec = !st.saveRec; save(); render(); toast(st.saveRec ? '이제 녹음을 이 기기에 저장해요.' : '녹음을 저장하지 않아요.'); },
   delrecs: async () => { if (!confirm('저장된 녹음을 모두 삭제할까요? 되돌릴 수 없어요.')) return; await recClear().catch(() => {}); toast('녹음을 모두 삭제했어요.'); render(); },
   delrec: async d => { await recDel(+d.id).catch(() => {}); fillRecCompare(); },
   playrec: async d => { const r = ((await recAll()) || []).find(x => x.id === +d.id); if (r) playBlob(r.blob); },
