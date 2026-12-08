@@ -368,7 +368,10 @@ function homeView(){
         <div class="bar ${done ? 'g' : ''}" style="height:8px;margin-top:4px"><i style="width:${Math.min(100, v / d.goal * 100)}%"></i></div></div>
         ${cl ? '<span class="sub">완료</span>' : done ? `<button class="btn sm" data-act="dclaim" data-k="${k}">받기</button>` : `<span class="sub">${d.fmt ? d.fmt(v) : `${v}/${d.goal}`}</span>`}</div>`; }).join('')}
     ${(() => { const sp = specialMission(); if (!sp) return ''; const open = hasAccess(sp.id), done = (st.done[sp.id] || 0) > 0 && open;
-      return `<div class="dm special"><span class="dmi">⭐</span><div class="grow"><b>특별 미션 · ${esc(missionFor(sp.id).title)}</b><br><span class="sub">프리미엄 연습${ENT.premium ? '' : ' · 광고 보고 오늘 하루 열기'}</span></div>
+      // 카드 전체를 누르면 열기/도전 (작은 버튼만 눌러야 하는 불편 해소)
+      const act = open ? `data-act="trk" data-id="${sp.id}"` : adLeft('mission') ? `data-act="adreward" data-r="mission" data-t="${sp.id}"` : '';
+      const sub = ENT.premium ? '프리미엄 연습' : open ? '✅ 오늘 하루 열렸어요 · 눌러서 도전' : adLeft('mission') ? '프리미엄 연습 · 눌러서 광고(15초) 보고 오늘 하루 열기' : '오늘 특별 미션 광고를 이미 봤어요 · 내일 다시 열 수 있어요';
+      return `<div class="dm special" ${act} ${act ? 'role="button" tabindex="0" style="cursor:pointer"' : ''}><span class="dmi">⭐</span><div class="grow"><b>특별 미션 · ${esc(missionFor(sp.id).title)}</b><br><span class="sub">${sub}</span></div>
         ${open ? `<button class="btn sm" data-act="trk" data-id="${sp.id}">${done ? '다시' : '도전'}</button>`
           : adLeft('mission') ? `<button class="btn sm" data-act="adreward" data-r="mission" data-t="${sp.id}">📺 열기</button>` : '<span class="sub">내일 다시</span>'}</div>`; })()}
     <div class="dm chest ${D.chest ? 'claimed' : ''}"><span class="dmi">${D.chest ? '🎉' : '🎁'}</span><div class="grow"><b>3개 모두 완료 보상</b><br><span class="sub">+${CHEST.xp}XP · +${CHEST.coins}🪙</span></div>
@@ -398,7 +401,7 @@ function homeView(){
       : '<p class="sub">아직 기록이 없어요. 위의 추천 학습으로 시작해 보세요!</p>'}</div>
 
   <div class="pills" style="justify-content:center;margin:6px 0 14px">
-    <button class="pill" data-act="tab" data-v="map">🗺️ 말하기 왕국 모험</button><button class="pill" data-act="cseg" data-v="duel">⚔️ 친구 대결</button><button class="pill" data-act="tab" data-v="course">🎯 전체 연습</button></div>`;
+    <button class="pill" data-act="cseg" data-v="duel">⚔️ 친구 대결</button><button class="pill" data-act="tab" data-v="course">🎯 전체 연습</button></div>`;
 }
 const ddayText = d => { const n = Math.ceil((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5); return n > 0 ? `D-${n}` : n === 0 ? 'D-DAY' : `D+${-n}`; };
 const kindLabel = e => ({ interview:'🏢 면접', iv_answer:'🏢 면접', roleplay:'🎭 역할극', daily_q:'❓ 오늘의 질문', challenge:'🏅 챌린지', adventure:'🗺️ 모험' }[e.kind] || (e.lang === 'en' ? '🌐 영어' : '🎯 연습'));
@@ -501,7 +504,7 @@ function pfAns(){
 function pfBadges(){
   const G = growBadgeDefs();
   return `<div class="card"><h3>🏅 성장 배지 ${Object.keys(st.gbadges).length}/${G.length}</h3><div class="badges">${G.map(b => `<div class="badge ${st.gbadges[b.id] ? '' : 'off'}" title="${esc(b.how)}"><span class="e">${b.e}</span>${esc(b.name)}<small>${esc(b.how)}</small></div>`).join('')}</div></div>
-    <div class="card"><h3>🐥 모험 배지</h3><div class="badges">${BADGES.map(b => `<div class="badge ${st.badges.includes(b.id) ? '' : 'off'}"><span class="e">${b.e}</span>${b.name}</div>`).join('')}</div></div>
+    <div class="card"><h3>🐥 배지</h3><div class="badges">${BADGES.map(b => `<div class="badge ${st.badges.includes(b.id) ? '' : 'off'}"><span class="e">${b.e}</span>${b.name}</div>`).join('')}</div></div>
     ${proSessionsCard()}`;
 }
 

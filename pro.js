@@ -696,6 +696,7 @@ async function rpReport(){
   cleanupRec();
   try { speechSynthesis.cancel(); } catch {}
   if (!T.length){ RP = null; return closeOverlay(); }
+  await adBeforeResult(); if (RP !== rp) return; // 역할극은 대화가 끝나고 결과 보기 전에 한 번
   openOverlay(loadingHTML(AIX.on ? 'AI 코치가 대화를 돌아보고 있어요…' : '대화를 분석하고 있어요…'), true);
   const text = T.map(x => x.text).join(' ');
   const agg = { confs:T.flatMap(x => x.confs), f0s:T.flatMap(x => x.f0s), dur:sum(T.map(x => x.dur)), voiced:sum(T.map(x => x.voiced)) || sum(T.map(x => x.dur)) };

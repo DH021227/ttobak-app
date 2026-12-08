@@ -308,7 +308,7 @@ function render(){
   if (!st.login){ $('#app').innerHTML = viewLogin(); return; } // 첫 화면: 로그인 (발표용, pro.js)
   if (!st.role){ $('#app').innerHTML = viewOnboard(); return; } // 목표 고르기 (pro.js)
   growTick(); // 일일 미션·주간 계획·배지 (grow.js)
-  const views = { home:viewHome, map:viewMap, battle:viewCommunity, course:viewTrack, league:viewLeague, me:viewMe };
+  const views = { home:viewHome, battle:viewCommunity, course:viewTrack, league:viewLeague, me:viewMe };
   if (!views[st.tab]) st.tab = 'home';
   $('#app').innerHTML = topbar() + `<main class="pad">${views[st.tab]()}</main>` + nav();
   if (st.tab === 'league' && st.leagueMode === 'role') fillRoleLeague();
@@ -389,12 +389,11 @@ function topbar(){
   return `<header class="top"><div class="brand">또박<span>.</span></div>
     <button class="chip" data-act="plans" title="내 이용권">${tierName()}</button>
     <span class="chip" title="연속 학습일">🔥 ${st.streak}</span>
-    <span class="chip" title="하트">❤️ ${st.premium ? '∞' : st.hearts}</span>
     <span class="chip" title="모이 코인">🪙 ${st.coins}</span></header>`;
 }
 
 function nav(){
-  const tabs = [['home','🏠','홈'],['map','🗺️','모험'],['battle','🏅','챌린지'],['course','🎯','연습'],['league','🏆','리그'],['me','🐥','마이']];
+  const tabs = [['home','🏠','홈'],['battle','🏅','챌린지'],['course','🎯','연습'],['league','🏆','리그'],['me','🐥','마이']];
   return `<nav class="nav">${tabs.map(([k,i,l]) => `<button data-act="tab" data-v="${k}" class="${st.tab===k?'on':''}" aria-label="${l}"><span class="ic">${i}</span>${l}</button>`).join('')}</nav>`;
 }
 
@@ -837,6 +836,9 @@ async function endRec(){
 }
 
 async function finish(text){
+  // 일반 사용자: 분석 결과가 나오기 전에 짧은 광고 (프리미엄은 광고 없이 바로). 친구 대결·역할극 대화 중에는 광고 없음.
+  const p = P, inRp = typeof rpAnswered === 'function' && P.onDone === rpAnswered;
+  if (!P.battle && !inRp){ await adBeforeResult(); if (P !== p) return; }
   if (P.onDone) return P.onDone(text); // 직업별 트랙·모의면접·역할극 (pro.js)
   if (!P.battle && P.m.type !== 'read' && !(await consume(P.m.id))) return; // AI 분석 1회 차감 (원고 읽기는 무제한)
   const m = P.m;

@@ -1,7 +1,7 @@
 'use strict';
 /* 또박(TTOBAK) — 이용권 3단계
    · 일반 무료(FREE): AI 음성 분석 무제한, 기본 피드백·연습, AI 원고 읽기 기본, 녹음 비교 최근 1개월, 녹음 저장 시 짧은 광고
-   · 광고 보상(AD REWARD): 사용자가 고를 때만 보상형 광고 → 오늘 광고 없이 저장 / AI 원고 추가 기능 체험 / 상세 피드백 등
+   · 광고 보상(AD REWARD): 사용자가 고를 때만 보상형 광고 → 오늘 광고 없이 분석 보기 / AI 원고 추가 기능 체험 / 상세 피드백 등
    · 프리미엄(PREMIUM): 광고 없음, 녹음 비교 최근 1년, 취약점 심층 분석·맞춤 코칭, AI 원고 읽기 전체 기능
    권한은 server.py가 판단하고, 이 파일은 서버 상태(ENT)를 화면에 반영한다. */
 
@@ -9,7 +9,7 @@ const FREE_LIMIT = 3;
 const ENT = { loaded:false, offline:false, premium:false, premiumUntil:null, usage:{ used:0, limit:FREE_LIMIT, free:FREE_LIMIT, adBonus:0 },
   credits:{}, ads:{ enabled:false, provider:null, test:false, today:{}, caps:{}, dailyMax:0, minSeconds:15 }, unlocks:[], items:[], demo:false };
 const AD_REWARDS = {
-  adfree:{ name:'오늘 광고 없이 녹음 저장', icon:'🚫' }, scriptplus:{ name:'AI 원고 추가 기능 오늘 체험', icon:'✍️' },
+  adfree:{ name:'오늘 광고 없이 분석 보기', icon:'🚫' }, scriptplus:{ name:'AI 원고 추가 기능 오늘 체험', icon:'✍️' },
   analysis:{ name:'AI 분석 1회 추가', icon:'🎙️' }, feedback:{ name:'상세 피드백·모범 답변 1회', icon:'✨' },
   followup:{ name:'꼬리 질문 1회', icon:'↪' }, mission:{ name:'오늘의 특별 미션 열기', icon:'⭐' }, item:{ name:'리본 핀 (꾸미기)', icon:'🎀' },
 };
@@ -23,7 +23,7 @@ const PREMIUM_ITEMS = new Set(['crew.airline.0','job.company.0','host.price.0','
 const isPremiumItem = id => !!id && (id.startsWith('iv:') || PREMIUM_ITEMS.has(id));
 const hasAccess = id => !isPremiumItem(id) || ENT.premium || ENT.unlocks.includes(id);
 const remaining = () => ENT.usage.unlimited ? Infinity : Math.max(0, ENT.usage.limit - ENT.usage.used);
-const adFreeToday = () => ENT.premium || ENT.unlocks.includes('adfree');      // 녹음 저장 시 광고 없음
+const adFreeToday = () => ENT.premium || ENT.unlocks.includes('adfree');      // 분석 결과 전 광고 없음
 const scriptPlusOk = () => ENT.premium || ENT.unlocks.includes('scriptplus'); // AI 원고 읽기 추가 기능
 const recordDays = () => ENT.recordDays || (ENT.premium ? 365 : 30);         // 녹음 비교 기간
 const tierName = () => ENT.premium ? '💎 프리미엄' : (ENT.unlocks.includes('adfree') || ENT.unlocks.includes('scriptplus')) ? '📺 광고 보상' : '🐣 일반 무료';
@@ -297,16 +297,16 @@ async function openPlans(reason = ''){
   openOverlay(`<button class="x" data-act="close" aria-label="닫기">✕</button><div class="eyebrow">💎 또박 플랜</div><h2>나에게 맞는 방식으로 연습해요</h2>
     ${reason ? `<p class="note">${esc(reason)}</p>` : ''}
     <div class="card mystatus"><div class="row sp"><b>내 플랜</b><span class="tag ${prem ? 'pro' : ''}">${prem ? `PREMIUM · ${fmtDate(ENT.premiumUntil)}까지` : tierName()}</span></div>
-      <p class="sub" style="margin-top:6px">현재: <b>${tierName()}</b> · AI 음성 분석 무제한 · 녹음 비교 최근 ${prem ? '1년' : '1개월'}${prem ? '' : ` · 녹음 저장 ${adFreeToday() ? '광고 없음(오늘)' : '짧은 광고'} · 원고 추가 기능 ${scriptPlusOk() ? '체험 중(오늘)' : '잠김'}`}</p>
+      <p class="sub" style="margin-top:6px">현재: <b>${tierName()}</b> · AI 음성 분석 무제한 · 녹음 비교 최근 ${prem ? '1년' : '1개월'}${prem ? '' : ` · 분석 전 광고 ${adFreeToday() ? '없음(오늘)' : '있음'} · 원고 추가 기능 ${scriptPlusOk() ? '체험 중(오늘)' : '잠김'}`}</p>
       ${prem ? '' : `<p class="sub">보유 이용권: 상세 피드백 ${credit('feedback')} · 꼬리 질문 ${credit('followup')}</p>`}
       ${ENT.offline ? '<p class="note">📁 서버 없이 파일로 열려 있어요. 이용권·광고 보상·관리자 프리미엄은 이 기기에 저장돼요. (AI 코치·커뮤니티·실제 결제는 온라인 버전에서 동작해요)</p>' : ''}</div>
     ${adminCardHTML()}
 
-    <div class="plancard"><div class="row sp"><h3>🐣 일반 무료</h3><b>0원</b></div><ul>${li(['AI 음성 분석 무제한','기본 피드백(발음·속도·억양)과 기본 연습 기능','AI 원고 읽기 기본 기능 (원고 읽기·채점·빠뜨린 단어 표시)','녹음 음성 비교: 최근 1개월','녹음을 저장할 때 짧은 광고가 나와요'])}</ul></div>
+    <div class="plancard"><div class="row sp"><h3>🐣 일반 무료</h3><b>0원</b></div><ul>${li(['AI 음성 분석 무제한','기본 피드백(발음·속도·억양)과 기본 연습 기능','AI 원고 읽기 기본 기능 (원고 읽기·채점·빠뜨린 단어 표시)','녹음 음성 비교: 최근 1개월','녹음이 끝나고 분석 결과를 보기 전에 짧은 광고가 나와요'])}</ul></div>
     <div class="plancard ad"><div class="row sp"><h3>📺 광고 보상</h3><b>0원 · 원할 때만</b></div>
-      <ul>${li(['AI 음성 분석 무제한 · 녹음 음성 비교: 최근 1개월','보상형 광고를 끝까지 보면 골라서 받기: 오늘 광고 없이 녹음 저장 / AI 원고 추가 기능·콘텐츠 체험(모범 낭독 듣기·문장별 분석·AI 원고 만들기)','추가 보상: 상세 피드백·꼬리 질문 이용권, 특별 미션, 꾸미기','중간에 닫으면 보상 없음 · 한 광고 보상은 한 번만'])}</ul>
+      <ul>${li(['AI 음성 분석 무제한 · 녹음 음성 비교: 최근 1개월','보상형 광고를 끝까지 보면 골라서 받기: 오늘 광고 없이 분석 보기 / AI 원고 추가 기능·콘텐츠 체험(모범 낭독 듣기·문장별 분석·AI 원고 만들기)','추가 보상: 상세 피드백·꼬리 질문 이용권, 특별 미션, 꾸미기','중간에 닫으면 보상 없음 · 한 광고 보상은 한 번만'])}</ul>
       <p class="sub">${ENT.ads.enabled ? '🧪 지금은 <b>개발용 테스트 광고</b>로 동작해요. 실제 광고 SDK는 아직 연동되지 않았어요.' : prem ? '프리미엄은 광고가 없어요.' : '광고 보상은 서버 실행 시에만 이용할 수 있어요.'} 보상형 광고는 버튼을 눌렀을 때만 재생돼요.</p>
-      ${!prem && (adLeft('adfree') || adLeft('scriptplus')) ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${adLeft('adfree') ? '<button class="btn ghost sm" data-act="adreward" data-r="adfree">📺 오늘 광고 없이 저장</button>' : ''}${adLeft('scriptplus') ? '<button class="btn ghost sm" data-act="adreward" data-r="scriptplus">📺 원고 추가 기능 체험</button>' : ''}</div>` : ''}</div>
+      ${!prem && (adLeft('adfree') || adLeft('scriptplus')) ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${adLeft('adfree') ? '<button class="btn ghost sm" data-act="adreward" data-r="adfree">📺 오늘 광고 없이 분석 보기</button>' : ''}${adLeft('scriptplus') ? '<button class="btn ghost sm" data-act="adreward" data-r="scriptplus">📺 원고 추가 기능 체험</button>' : ''}</div>` : ''}</div>
     <div class="plancard pro"><div class="row sp"><h3>💎 프리미엄 구독</h3><b>월 9,900원</b></div>
       <ul>${li(['모든 광고 제거','AI 음성 분석 무제한 · 녹음 음성 비교: 최근 1년','개인별 취약점 심층 분석과 맞춤형 코칭','AI 원고 읽기 전체 기능 (모범 낭독·문장별 분석·AI 원고 만들기 상시)','기업·항공사 모의면접, 심화 역할극, 상세 피드백·모범 답변·꼬리 질문 확장'])}</ul>
       ${prem ? `<p class="sub">✨ ${fmtDate(ENT.premiumUntil)}까지 이용 중이에요.</p><button class="btn ghost" data-act="checkout" data-id="premium_1m">1개월 연장하기</button>`
@@ -314,7 +314,7 @@ async function openPlans(reason = ''){
       <p class="sub" style="margin-top:6px">${adminOn() ? '🛠️ <b>관리자 모드</b>예요. 결제하기를 누르면 실제 결제 없이 바로 프리미엄이 적용돼요.'
         : '결제는 토스페이먼츠 <b>테스트 모드</b>라 실제로 청구되지 않아요. 결제 승인은 서버가 토스에 확인한 뒤에만 구독 기간을 부여해요. 매달 자동 결제(정기결제)는 아직 연동되지 않아 1개월 이용권으로 제공돼요.'}</p></div>
     <div class="card"><h3>📋 이용권별 기능 비교</h3><table class="ptable"><tr><th></th><th>일반 무료</th><th>광고 보상</th><th>프리미엄</th></tr>
-      ${[['AI 음성 분석','무제한','무제한','무제한'],['기본 피드백·연습','✅','✅','✅'],['녹음 음성 비교','최근 1개월','최근 1개월','최근 1년'],['녹음 저장 시 광고','짧은 광고','광고 보면 오늘 없음','없음'],
+      ${[['AI 음성 분석','무제한','무제한','무제한'],['기본 피드백·연습','✅','✅','✅'],['녹음 음성 비교','최근 1개월','최근 1개월','최근 1년'],['분석 결과 전 광고','짧은 광고','광고 보면 오늘 없음','없음'],
          ['AI 원고 읽기','기본','추가 기능 체험','전체'],['상세 피드백·꼬리 질문','🔒','이용권','✅'],['취약점 심층 분석·맞춤 코칭','🔒','🔒','✅'],['기업 모의면접·심화 역할극','🔒','특별 미션 체험','✅']]
         .map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</table></div>
     <div class="card"><h3>📜 광고 보상 내역</h3><div id="adhist"><p class="sub">불러오는 중…</p></div></div>`, true);
@@ -327,7 +327,7 @@ async function openPlans(reason = ''){
   } catch { const el = $('#adhist'); if (el) el.innerHTML = '<p class="sub">서버 실행 시 내역이 보여요.</p>'; }
 }
 
-// ── 녹음 저장: 일반 무료는 저장할 때 짧은 광고(전면 광고), 광고 보상·프리미엄은 광고 없음 ──
+// ── 녹음 저장: 결과 화면의 '💾 저장하기'로 이 기기에 저장 (광고 없음) ──
 let SAVE = null; // 지금 결과 화면의 녹음: { blob, title, total, mid, kind, saved }
 function setSaveCtx(o){ SAVE = o && o.blob ? { ...o, saved:false } : null; }
 function saveBoxHTML(){
@@ -336,10 +336,9 @@ function saveBoxHTML(){
   if (SAVE.saved) return `<div class="card savebox" id="savebox"><b>💾 저장했어요</b><p class="sub">마이 → 포트폴리오 → 녹음에서 최근 ${days} 녹음과 나란히 비교할 수 있어요.</p>
     <button class="btn ghost sm" style="margin-top:8px" data-act="pfrec">🎧 녹음 비교 보러 가기</button></div>`;
   return `<div class="card savebox" id="savebox"><b>💾 이 녹음 저장하기</b><p class="sub">저장해 두면 과거 녹음과 나란히 들으며 성장을 비교할 수 있어요 (비교 기간: 최근 ${days}).</p>
-    <button class="btn green" style="margin-top:8px" data-act="recsave">💾 저장하기${af ? '' : ' <small>· 짧은 광고 후 저장</small>'}</button>
-    ${af ? `<p class="sub" style="margin-top:6px">${ENT.premium ? '💎 프리미엄은 광고 없이 저장돼요' : '✅ 오늘은 광고 없이 저장돼요 (광고 보상)'}</p>`
-      : adLeft('adfree') || adLeft('scriptplus') ? `<div class="adchoice"><p class="sub">원하면 보상형 광고를 골라 볼 수 있어요</p>
-        ${adLeft('adfree') ? '<button class="btn ghost sm" data-act="adreward" data-r="adfree">📺 광고 보고 오늘은 광고 없이 저장</button>' : ''}
+    <button class="btn green" style="margin-top:8px" data-act="recsave">💾 저장하기</button>
+    ${af ? '' : adLeft('adfree') || adLeft('scriptplus') ? `<div class="adchoice"><p class="sub">원하면 보상형 광고를 골라 볼 수 있어요</p>
+        ${adLeft('adfree') ? '<button class="btn ghost sm" data-act="adreward" data-r="adfree">📺 광고 보고 오늘은 분석 전 광고 없이 보기</button>' : ''}
         ${adLeft('scriptplus') ? '<button class="btn ghost sm" data-act="adreward" data-r="scriptplus">📺 광고 보고 AI 원고 추가 기능 체험</button>' : ''}</div>` : ''}</div>`;
 }
 function refreshSaveBox(){ const el = document.getElementById('savebox'); if (el) el.outerHTML = saveBoxHTML(); }
@@ -347,7 +346,6 @@ async function saveRecording(){
   if (!SAVE || !SAVE.blob) return toast('저장할 녹음이 없어요.');
   if (SAVE.saved) return toast('이미 저장했어요.');
   const btn = document.querySelector('[data-act=recsave]'); if (btn) btn.disabled = true;
-  if (!adFreeToday()) await interstitialAd(); // 일반 무료: 저장하면서 짧은 광고
   try {
     const id = await recPut({ t:Date.now(), title:SAVE.title, total:SAVE.total, blob:SAVE.blob, mid:SAVE.mid, kind:SAVE.kind });
     if (SAVE.pf){ SAVE.pf.recId = id; save(); }
@@ -355,22 +353,24 @@ async function saveRecording(){
   } catch { toast('저장하지 못했어요. 다시 시도해 주세요.'); }
   refreshSaveBox();
 }
-// 전면 광고(저장할 때): 개발용 테스트 광고 — 실제 광고가 아님을 표시. 5초 뒤 닫기 가능, 보상 없음.
+// 분석 결과 전 광고: 일반 사용자는 녹음이 끝나고 분석 화면이 나오기 전에 짧은 광고를 본다. 프리미엄(또는 오늘 광고 보상)은 바로 분석 화면.
+async function adBeforeResult(){ if (!adFreeToday()) await interstitialAd(); }
+// 전면 광고: 개발용 테스트 광고 — 실제 광고가 아님을 표시. 5초 뒤 닫기 가능, 보상 없음.
 function interstitialAd(){
   return new Promise(res => {
     const el = document.createElement('div');
     el.className = 'adlayer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '광고');
-    el.innerHTML = `<div class="adbox"><div class="row sp"><span class="tag">🧪 테스트 광고 · 저장하는 동안 잠깐</span><button class="btn ghost sm" data-ad="x" disabled>5초 후 닫기</button></div>
-      <div style="text-align:center;padding:20px 0">${mascot('happy', 100)}<h3>녹음을 저장하고 있어요</h3>
+    el.innerHTML = `<div class="adbox"><div class="row sp"><span class="tag">🧪 테스트 광고 · 분석하는 동안 잠깐</span><button class="btn ghost sm" data-ad="x" disabled>5초 후 닫기</button></div>
+      <div style="text-align:center;padding:20px 0">${mascot('happy', 100)}<h3>AI가 내 목소리를 분석하고 있어요</h3>
       <p class="sub">실제 광고가 아닌 테스트 화면이에요. 광고 SDK를 연동하면 이 자리에 전면 광고가 나와요.</p>
-      <p class="sub" style="margin-top:8px">💎 프리미엄이나 📺 광고 보상(오늘 광고 없이 저장)이면 이 광고가 나오지 않아요.</p></div>
+      <p class="sub" style="margin-top:8px">💎 프리미엄이나 📺 광고 보상(오늘 광고 없이 분석 보기)이면 이 광고 없이 바로 분석 결과가 나와요.</p></div>
       <div class="bar"><i id="adbar2" style="width:0%"></i></div></div>`;
     document.body.appendChild(el);
     const t0 = Date.now(), total = 5000, x = el.querySelector('[data-ad=x]');
     const iv = setInterval(() => {
       const p = Math.min(1, (Date.now() - t0) / total), left = Math.ceil((total - (Date.now() - t0)) / 1000);
       el.querySelector('#adbar2').style.width = p * 100 + '%';
-      if (p < 1) x.textContent = `${left}초 후 닫기`; else { clearInterval(iv); x.disabled = false; x.textContent = '✕ 닫고 저장 완료'; }
+      if (p < 1) x.textContent = `${left}초 후 닫기`; else { clearInterval(iv); x.disabled = false; x.textContent = '✕ 닫고 분석 결과 보기'; }
     }, 200);
     x.addEventListener('click', e => { e.stopPropagation(); if (x.disabled) return; clearInterval(iv); el.remove(); res(); });
   });
@@ -459,7 +459,7 @@ const PLAN_ACT = {
     if (d.r === 'mission'){ closeOverlay(); return toast('⭐ 오늘 하루 이 연습이 열렸어요. 바로 도전해 보세요!'); }
     if (d.r === 'item'){ render(); return; }
     if (d.r === 'analysis'){ closeOverlay(); toast('🎙️ AI 분석 1회가 추가됐어요'); }
-    if (d.r === 'adfree'){ refreshSaveBox(); return toast('🚫 오늘은 광고 없이 녹음을 저장할 수 있어요'); }
+    if (d.r === 'adfree'){ refreshSaveBox(); return toast('🚫 오늘은 광고 없이 바로 분석 결과를 볼 수 있어요'); }
     if (d.r === 'scriptplus'){ toast('✍️ 오늘 하루 AI 원고 추가 기능이 열렸어요'); if (P && P.phase === 'ready' && P.rerender) return P.rerender(); if (RES && !$('#overlay').hidden) return rerenderResult(); return render(); }
   },
   recsave: () => saveRecording(),
