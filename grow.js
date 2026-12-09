@@ -69,6 +69,13 @@ function todayScript(skip){
   const ment = items.filter(it => it.mode === 'ment' || it.mode === 'script');
   return [...ment, ...items].find(it => st.done[it.id] == null) || ment[0] || items[0] || null;
 }
+// 오늘 원고를 다 읽었으면: 오늘 덜 읽은 것 → 점수가 낮은 것 순으로 다시 읽기 (원고가 끊기지 않게)
+function nextScript(){
+  const items = roleItems().filter(it => scriptable(it.id) && hasAccess(it.id));
+  if (!items.length) return null;
+  const n = {}; (st.portfolio || []).filter(e => dayKey(new Date(e.t)) === today()).forEach(e => { n[e.id] = (n[e.id] || 0) + 1; });
+  return items.slice().sort((a, b) => (n[a.id] || 0) - (n[b.id] || 0) || (st.done[a.id] ?? -1) - (st.done[b.id] ?? -1))[0];
+}
 // 개인 맞춤 추천 — 점수가 낮은 항목 → 그 항목 훈련 미션 (점수대별 난이도)
 function recommend(limit = 3, exclude = null){
   const S = skillStats(), focus = (st.goal && st.goal.focus) || [];
@@ -329,14 +336,16 @@ function homeView(){
   const r = myRole(), g = st.goal, lv = speechLevel(), sc = speechScore(), gr = growthRate(), prep = prepProgress();
   const recs = recommend(3), di = dayIdxNow();
   const plan = st.plan, pDone = plan ? plan.items.filter(i => i.done).length : 0, pTot = plan ? plan.items.length : 0;
-  const todayPlan = plan && plan.items.find(i => i.day === di && !i.done);
+  // '지금 할 일'(연두색 버튼)은 항상 원고가 나오는 연습으로 — 오늘 계획이 역할극·면접이면 원고 추천으로 대신
+  const todayPlan = plan && plan.items.find(i => i.day === di && !i.done && scriptable(i.id));
   const claimable = D.ids.find(k => dailyDone(k) && !D.claimed[k]);
   const sr = nextStreakReward(), srReady = sr && st.streak >= sr.d;
   // 지금 할 일 (우선순위: 받을 보상 → 오늘 계획 → 맞춤 추천)
-  const next = claimable ? { act:`data-act="dclaim" data-k="${claimable}"`, t:`🎁 미션 보상 받기 · ${DAILY_POOL[claimable].name}` }
-    : srReady ? { act:`data-act="sclaim" data-d="${sr.d}"`, t:`🔥 ${sr.d}일 연속 보상 받기` }
-    : todayPlan ? { act:`data-act="gplan" data-id="${todayPlan.id}"`, t:`📅 오늘 계획: ${missionFor(todayPlan.id).title}` }
-    : recs[0] ? { act:`data-act="grec" data-id="${recs[0].id}"`, t:`${SKILLS[recs[0].skill].icon} 추천: ${missionFor(recs[0].id).title}` } : null;
+  // 지금 할 일 = 누를 때마다 항상 원고 연습 (보상 받기는 아래 미션 카드의 '받기' 버튼에서)
+  const sRec = recs.find(r => scriptable(r.id)), again = !todayPlan && !sRec && nextScript();
+  const next = todayPlan ? { act:`data-act="gplan" data-id="${todayPlan.id}"`, t:`📅 오늘 계획: ${missionFor(todayPlan.id).title}` }
+    : sRec ? { act:`data-act="grec" data-id="${sRec.id}"`, t:`${SKILLS[sRec.skill].icon} 추천: ${missionFor(sRec.id).title}` }
+    : again ? { act:`data-act="gplan" data-id="${again.id}"`, t:`📄 다시 읽기: ${missionFor(again.id).title}` } : null;
   const dq = todayQuestion(), dqDone = dqDoneToday();
   const practiced = new Set(st.history.map(h => dayKey(new Date(h.t)))), wk = weekKey();
   const recent = (st.portfolio || []).filter(e => e.kind !== 'challenge_submit').slice(-3).reverse();
