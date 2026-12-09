@@ -541,18 +541,74 @@ function chMission(c){
   const base = c.track ? missionFor(c.track) : { id:'ch:' + c.key, role:st.role, ...c.m };
   return { ...base, kind:'challenge', challenge:chId(c), group:`🏅 ${c.name}` };
 }
+// 서버(또박 실행.bat)로 열면 server.py에, 서버 없이 열면(파일·GitHub Pages) 이 기기 저장소에 같은 규칙으로 저장
+let CM_LOCAL = false;
 async function cmGet(path, params = {}){
-  const r = await fetch(`${path}?${new URLSearchParams({ ...params, ck:st.customerKey })}`, { cache:'no-store' });
+  const q = { ...params, ck:st.customerKey };
+  if (CM_LOCAL || ENT.offline) return cmLocal('GET', path, q);
+  let r; try { r = await fetch(`${path}?${new URLSearchParams(q)}`, { cache:'no-store' }); } catch { CM_LOCAL = true; return cmLocal('GET', path, q); }
   const j = await r.json().catch(() => null);
-  if (!r.ok || !j) throw new Error((j && j.message) || '커뮤니티 서버에 연결할 수 없어요');
+  if (!j){ CM_LOCAL = true; return cmLocal('GET', path, q); } // 서버가 없는 곳(정적 호스팅)
+  if (!r.ok) throw new Error(j.message || '요청을 처리하지 못했어요');
   return j;
 }
 async function cmPost(path, body){
-  const r = await fetch(path, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ ...body, ck:st.customerKey, name:st.name, role:st.role }) });
+  const b = { ...body, ck:st.customerKey, name:st.name, role:st.role };
+  if (CM_LOCAL || ENT.offline) return cmLocal('POST', path, b);
+  let r; try { r = await fetch(path, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(b) }); } catch { CM_LOCAL = true; return cmLocal('POST', path, b); }
   const j = await r.json().catch(() => null);
-  if (!r.ok || !j) throw new Error((j && j.message) || '커뮤니티 서버에 연결할 수 없어요');
+  if (!j){ CM_LOCAL = true; return cmLocal('POST', path, b); }
+  if (!r.ok) throw new Error(j.message || '요청을 처리하지 못했어요');
   return j;
 }
+const CM_KEY = 'ttobak.cm';
+function cmLoad(){ let s; try { s = JSON.parse(localStorage.getItem(CM_KEY)) || {}; } catch { s = {}; }
+  s.entries = s.entries || []; s.comments = s.comments || []; s.questions = s.questions || []; s.likes = s.likes || []; s.users = s.users || {}; s.seq = s.seq || 1; return s; }
+function cmSave(s){
+  try { localStorage.setItem(CM_KEY, JSON.stringify(s)); }
+  catch { s.entries.forEach(e => { e.audio = null; }); localStorage.setItem(CM_KEY, JSON.stringify(s)); toast('저장 공간이 부족해 음성은 저장하지 못했어요.'); }
+}
+const cmWeekStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime(); };
+function cmLocal(method, path, b){
+  const s = cmLoad(), ck = b.ck, bad = m => { throw new Error(m); };
+  const best = cid => { const m = {}; s.entries.filter(e => e.challenge === cid).forEach(e => { const o = m[e.ck]; if (!o || e.score > o.score || (e.score === o.score && e.id > o.id)) m[e.ck] = e; }); return Object.values(m); };
+  if (method === 'GET') switch (path){
+    case '/api/community/league': return { rows:Object.entries(s.users).filter(([, u]) => u.role === b.role && u.week === b.week && u.xp > 0)
+      .sort((x, y) => y[1].xp - x[1].xp).map(([k, u]) => ({ name:u.name, xp:u.xp, me:k === ck })) };
+    case '/api/community/challenges': { const out = {};
+      (b.ids || '').split(',').filter(Boolean).forEach(cid => { const E = s.entries.filter(e => e.challenge === cid), M = E.filter(e => e.ck === ck);
+        out[cid] = { count:new Set(E.map(e => e.ck)).size, top:E.length ? Math.max(...E.map(e => e.score)) : null, mine:M.length ? Math.max(...M.map(e => e.score)) : null }; });
+      return out; }
+    case '/api/community/entries': return { rows:best(b.challenge).sort((x, y) => y.score - x.score || x.id - y.id).map(e => { const mine = e.ck === ck;
+      return { id:e.id, name:e.name, role:e.role, score:e.score, vis:e.vis, mine, text:e.vis !== 'private' || mine ? e.text : '', audio:!!e.audio && (e.vis === 'voice' || mine),
+        crit:e.crit || {}, comments:s.comments.filter(c => c.entry === e.id).length, created:e.created }; }) };
+    case '/api/community/comments': return { rows:s.comments.filter(c => c.entry === +b.entry).map(c => ({ id:c.id, name:c.name, body:c.body, mine:c.ck === ck, created:c.created })) };
+    case '/api/community/questions': return { rows:s.questions.filter(q => !b.org || q.org === b.org).map(q => ({ ...q, likes:s.likes.filter(l => l.qid === q.id).length,
+      liked:s.likes.some(l => l.qid === q.id && l.ck === ck), mine:q.ck === ck })).sort((x, y) => y.likes - x.likes || y.id - x.id) };
+    case '/api/community/ranking': { const m = {}, ws = cmWeekStart();
+      s.entries.filter(e => e.role === b.role && e.t >= ws).forEach(e => { const o = m[e.ck] || (m[e.ck] = { name:e.name, best:0, n:0, me:e.ck === ck }); o.best = Math.max(o.best, e.score); o.n++; });
+      return { rows:Object.values(m).sort((x, y) => y.best - x.best || y.n - x.n) }; }
+  }
+  const now = new Date().toISOString(), id = s.seq++;
+  switch (path){
+    case '/api/community/profile': s.users[ck] = { name:b.name, role:b.role, week:b.week, xp:b.weekXp || 0 }; cmSave(s); return { ok:true };
+    case '/api/community/entries':
+      s.entries.push({ id, challenge:b.challenge, ck, name:b.name, role:b.role, score:b.score, crit:b.crit, text:b.text, vis:b.vis,
+        audio:b.vis === 'voice' && b.audio ? `data:${b.mime || 'audio/webm'};base64,${b.audio}` : null, created:now, t:Date.now() });
+      cmSave(s); return { ok:true, id };
+    case '/api/community/entries/delete': { const e = s.entries.find(x => x.id === +b.id && x.ck === ck); if (!e) bad('내 기록만 지울 수 있어요.');
+      s.entries = s.entries.filter(x => x !== e); s.comments = s.comments.filter(c => c.entry !== e.id); cmSave(s); return { ok:true }; }
+    case '/api/community/comments': { const e = s.entries.find(x => x.id === +b.entry); if (!e || (e.vis === 'private' && e.ck !== ck)) bad('공개된 답변에만 피드백을 남길 수 있어요.');
+      s.comments.push({ id, entry:e.id, ck, name:b.name, body:b.body, created:now }); cmSave(s); return { ok:true }; }
+    case '/api/community/questions': s.questions.push({ id, org:b.org, type:b.type, q:b.q, ck, name:b.name, created:now }); cmSave(s); return { ok:true };
+    case '/api/community/questions/like': { const i = s.likes.findIndex(l => l.qid === +b.id && l.ck === ck);
+      if (i >= 0) s.likes.splice(i, 1); else s.likes.push({ qid:+b.id, ck }); cmSave(s); return { ok:true }; }
+  }
+  bad('지원하지 않는 요청이에요.');
+}
+const cmLocalAudio = id => { const e = cmLoad().entries.find(x => x.id === +id); return e && e.audio; };
+const cmScope = () => CM_LOCAL || ENT.offline ? '서버 없이 열려 있어 <b>이 기기에 저장된 기록</b>만 보여요. 또박 실행.bat(서버)으로 열면 같은 서버에 접속한 사람끼리 함께 볼 수 있어요.'
+  : '<b>이 서버에 접속한 사람끼리만</b> 함께 볼 수 있어요.';
 function syncProfile(){ if (st.role && st.wk.week) cmPost('/api/community/profile', { week:st.wk.week, weekXp:st.wk.xp }).catch(() => {}); }
 const cmOffline = msg => `<div class="card" style="text-align:center"><p style="font-size:34px">📡</p><h3>커뮤니티 서버에 연결할 수 없어요</h3>
   <p class="sub">${esc(msg || '')}<br>챌린지·질문 공유·랭킹은 <b>또박 실행.bat</b>(server.py)으로 앱을 열어야 이용할 수 있어요.</p></div>`;
@@ -572,7 +628,7 @@ async function fillCommunity(seg){
     if (seg === 'ch'){
       const list = [...CHALLENGES].sort((a, b) => (b.role === st.role) - (a.role === st.role) || (a.role === null ? -1 : 1));
       const j = await cmGet('/api/community/challenges', { ids:list.map(chId).join(',') });
-      el.innerHTML = `<p class="sub" style="margin:8px 0">같은 미션에 도전하고, 공개를 고른 사람끼리 답변을 듣고 피드백을 나눠요. <b>커뮤니티는 이 서버에 접속한 사람끼리만</b> 이용할 수 있어요.</p>
+      el.innerHTML = `<p class="sub" style="margin:8px 0">같은 미션에 도전하고, 공개를 고른 사람끼리 답변을 듣고 피드백을 나눠요. ${cmScope()}</p>
         ${list.map(c => { const s = j[chId(c)] || {};
           return `<div class="card chcard ${c.role === st.role || !c.role ? 'mine' : ''}"><div class="row"><span style="font-size:32px">${c.icon}</span><div class="grow"><b>${c.name}</b>
             <span class="tag">${c.period === 'day' ? '오늘' : '이번 주'}</span>${c.role ? ` <span class="tag">${roleIcon(c.role)} ${roleOf(c.role).name}</span>` : ''}<br>
@@ -583,7 +639,7 @@ async function fillCommunity(seg){
       QA.rows = j.rows;
       const orgs = [...COMPANIES.map(c => [c.id, c.icon + ' ' + c.name]), ...AIRLINES.map(a => [a.id, a.icon + ' ' + a.name])];
       const orgName = id => (orgs.find(o => o[0] === id) || [, id])[1];
-      el.innerHTML = `<div class="card"><h3>💬 기업별 면접 질문 공유</h3><p class="sub">면접에서 받은 질문을 나눠요. 이곳의 질문은 모두 <b>사용자 공유(검증되지 않음)</b> 후기예요. 같은 서버에 접속한 사람끼리만 보여요.</p>
+      el.innerHTML = `<div class="card"><h3>💬 기업별 면접 질문 공유</h3><p class="sub">면접에서 받은 질문을 나눠요. 이곳의 질문은 모두 <b>사용자 공유(검증되지 않음)</b> 후기예요. ${cmScope()}</p>
           <div class="pills" style="margin-top:8px"><button class="pill ${!QA.org ? 'on' : ''}" data-act="qaorg" data-v="">전체</button>${orgs.map(([id, n]) => `<button class="pill ${QA.org === id ? 'on' : ''}" data-act="qaorg" data-v="${id}">${n}</button>`).join('')}</div></div>
         ${j.rows.length ? j.rows.map(q => `<div class="card qacard"><span class="qbadge fu">👥 사용자 공유(검증되지 않음)</span><div class="sub" style="margin-top:4px">${esc(orgName(q.org))} · ${esc(qTypeName(q.type))} · ${esc(q.name)}</div><p class="dq" style="font-size:16px">${esc(q.q)}</p>
           <div class="row" style="gap:8px"><button class="btn ghost sm" data-act="qalike" data-id="${q.id}">${q.liked ? '💛' : '🤍'} 도움돼요 ${q.likes}</button><button class="btn sm" data-act="qapractice" data-id="${q.id}">🎙️ 이 질문으로 연습</button></div></div>`).join('')
@@ -675,7 +731,7 @@ async function fillRoleLeague(){
     const j = await cmGet('/api/community/league', { role:st.role, week:st.wk.week });
     el.innerHTML = `<div class="card" style="padding:8px">${j.rows.length ? j.rows.map((r, i) => `<div class="lg ${r.me ? 'me' : ''}"><span class="rk">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</span><span class="nm">${esc(r.name)}${r.me ? ' (나)' : ''}</span><span>${r.xp} XP</span></div>`).join('')
       : '<p class="sub" style="padding:10px">이번 주 이 리그에 아직 아무도 없어요. 연습하면 바로 올라가요!</p>'}</div>
-      <p class="note">이 서버에 접속한 ${myRole().who}들과 이번 주 XP로 겨뤄요.</p>`;
+      <p class="note">${CM_LOCAL || ENT.offline ? '서버 없이 열려 있어 이 기기의 기록만 보여요. 또박 실행.bat(서버)으로 열면' : '이 서버에 접속한'} ${myRole().who}들과 이번 주 XP로 겨뤄요.</p>`;
   } catch (e) { el.innerHTML = cmOffline(e.message); }
 }
 
@@ -740,7 +796,7 @@ const GROW_ACT = {
   chgo: d => { const c = chOf(d.k); CH_VIS = 'text'; proPractice(chMission(c)); },
   chvis: d => { CH_VIS = d.v; document.querySelectorAll('#chvis .pill').forEach(b => b.classList.toggle('on', b.dataset.v === d.v)); },
   chsubmit: () => chSubmit(),
-  chaudio: d => { if (audioEl) audioEl.pause(); audioEl = new Audio(`/api/audio?id=${encodeURIComponent(d.id)}&ck=${encodeURIComponent(st.customerKey)}`); audioEl.play().catch(() => toast('재생할 수 없어요.')); },
+  chaudio: d => { if (audioEl) audioEl.pause(); const la = (CM_LOCAL || ENT.offline) && cmLocalAudio(d.id); audioEl = new Audio(la || `/api/audio?id=${encodeURIComponent(d.id)}&ck=${encodeURIComponent(st.customerKey)}`); audioEl.play().catch(() => toast('재생할 수 없어요.')); },
   entry: d => entryOpen(d.id),
   cmtsend: async d => {
     const body = (($('#cmttext') || {}).value || '').trim();
