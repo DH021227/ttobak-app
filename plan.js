@@ -408,7 +408,9 @@ function sentenceCardHTML(m, ev){
   return scriptPlusOk()
     ? `<div class="card"><h3>📊 문장별 정확도 <span class="tag pro">원고 추가 기능</span></h3>${body}
         ${worst.p < 100 ? `<p class="sub" style="margin-top:6px">가장 아쉬운 문장을 천천히 세 번 읽고 다시 도전해 보세요.</p>` : '<p class="sub" style="margin-top:6px">모든 문장을 정확하게 읽었어요!</p>'}</div>`
-    : `<div class="card lockbox"><div class="blur"><h3>📊 문장별 정확도</h3>${body}</div><div class="cover"><b>🔒 문장별 정확도 분석</b>${scriptPlusButton('📊 문장별 분석', 'plans')}</div></div>`;
+    : (() => { const ad = adLeft('scriptplus') > 0; // 가린 카드 어디를 눌러도 광고(남은 광고가 없으면 프리미엄 안내)
+      return `<div class="card lockbox"><div class="blur"><h3>📊 문장별 정확도</h3>${body}</div><button class="cover" ${ad ? 'data-act="adreward" data-r="scriptplus"' : 'data-act="plans"'} aria-label="문장별 정확도 분석 ${ad ? '광고 보고 열기' : '프리미엄으로 열기'}">
+        <b>🔒 문장별 정확도 분석</b><span class="btn ghost sm">${ad ? '📺 광고 보고 보기' : '💎 프리미엄으로 보기'}</span>${ad ? '<span class="sub">짧은 광고를 보면 오늘 하루 열려요</span>' : ''}</button></div>`; })();
 }
 const SCRIPT_TPL = {
   anchor:'다음 소식입니다. 최근 {topic}에 대한 관심이 높아지고 있습니다. 관련 기관은 시민들의 불편이 없도록 대책을 마련하겠다고 밝혔습니다. 자세한 내용 전해 드리겠습니다.',
